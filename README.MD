@@ -4668,3 +4668,739 @@ Die UI darf keinen Pauschalfehler zeigen. Der konkrete Fehlerschritt, der bekann
 ## Dokumentationsabschluss
 
 Dieses Dokument ist umfangreicher als ein Repository-README in einem Platzhalterprojekt und darf daher erst als Spezifikation, nicht als Implementierungsnachweis verstanden werden. Die nächste Aufgabe ist kein weiteres Branding- oder Feature-Listing, sondern ein minimales, isoliert testbares Feature mit eindeutiger Abnahme. Erst wenn ein Commit, Build, Test und Remote-Stand existieren, darf der Status auf „implementiert“ oder „verifiziert“ erhöht werden.
+
+## Orbit-Integration: gemeinsame UI- und Designeinflusslinie
+
+### Quellenstand und Repositoryrelation
+
+Orbit ist im lokalen Repository unter anderem durch die Commit-ID `dbe7d73f9d5eefb4361700cf750dca7245584227` beziehungsweise bei den zuletzt geprüften Dateien durch den Stand vom
+18. Dezember 2026 dokumentiert. Die öffentliche Orbit-Roadmap beschreibt PinkStarOS als
+Wayland-Desktop, Shell, Login-Manager und Systemprogramme auf Debian 13. Der relevante
+Implementierungsbestand umfasst `crates/orbit-kit`, `crates/orbit-comp`, `crates/orbit-auth`,
+`crates/orbit-lock`, `crates/orbit-greeterd`, `crates/orbit-session`, `crates/orbit-settings`
+und die Paketbeschreibungen unter `packaging/deb`. Für Sputnik ist nicht die ganze Desktop-
+Implementierung, sondern vor allem die Widget-Kit-Spezifikation, das Farbmodell, die
+Theme- und Assetpipeline, die Fontzuordnung, die Layoutprinzipien, die I18n-Regeln und
+das Greeter-/VT-Verhalten relevant.
+
+Orbit und Sputnik haben eine gemeinsame visuelle Marke, aber unterschiedliche Laufzeit-
+modelle. Orbit läuft als Wayland-Desktop nach der Anmeldung. Der Compositor besitzt als
+einziger Prozess den direkten DRM- und libseat-Zugriff. Orbit-Klienten laufen über Wayland
+als normale Benutzerprozesse. Orbit Kit ist das gemeinsame Widget-, Text-, Layout- und
+Plastik-Kit für Shell, Login und Anwendungen. Sputnik läuft weit früher und darf keine
+Wayland-Verbindung, keinen Benutzer-Session-Socket, keinen Greeter-Dienst, keine XDG-
+Konfiguration, keine D-Bus-Session, kein `orbit-session` und keine dynamisch geladene
+Desktop-Bibliothek voraussetzen.
+
+Die Integration ist deshalb als **gestaltungsbezogene gemeinsame Quelle**, nicht als
+direkte Codeabhängigkeit zu verstehen. Sputnik darf die Namen, Farben, Kontrastwerte,
+Abstände, Schriftrollen und Assetquellen übernehmen, die auch in Orbit verwendet werden.
+Sputnik darf diese Werte in statische frühen-Boot-Assets oder in kleine Rust-Strukturen
+übersetzen. Sputnik darf jedoch nicht `orbit-kit` aus dem Initramfs aufrufen. Eine Code-
+kopie von Orbit-Widget-Klassen ist nur dann vertretbar, wenn die Lizenz, die API-
+Stabilität, die Initramfs-Abhängigkeitsgröße und der Runtime-Fallback geprüft sind.
+Die typische Sprintumsetzung soll deshalb kleine, eigenständige Raster-/Frame/TTY-
+Implementierungen verwenden und keine Widgetbibliothek importieren.
+
+Diese Trennung verhindert die drei häufigsten Frühbootfehler: Die Grafik hängt an einer
+Desktop-Session, die Verschlüsselungsabfrage hängt an einem Wayland-Socket, oder ein
+Treiberwechsel verursacht eine Abhängigkeit zwischen Greeter und Initramfs. Ein
+gemeinsamer Look kann dennoch aus derselben Markenquelle gebaut werden. Gemeinsamkeit
+entsteht durch einen freigegebenen Token-, Font- und Asset-Manifestpfad, nicht durch
+einen gemeinsam gemounteten Library-Stack.
+
+### Orbit Kit als Inspiration
+
+Orbit Kit zeichnet Oberflächen auf der CPU mit `tiny-skia`, `cosmic-text` und `resvg`.
+Es bietet ein eigenes Flex-, Grid-, Widget- und Wayland-Fenstermodell. Seine
+Theme-Regeln legen fest, dass Pink als Akzent statt als große Fläche verwendet wird,
+dass dunkle Flächen in Schwarz und Graphit stehen, dass der Standardknopf einen pinken
+Innenrand besitzt, gewählte Tabs einen pinken Unterstrich erhalten und Listen die
+Auswahl als dunkles Glas mit pinkem Rand darstellen. Es trennt `theme.palette`,
+`theme.metrics`, `theme.fonts` und Plastikrezepte wie `Theme::plastic` und
+`Theme::row_selection`.
+
+Diese Prinzipien sind für den Sputnik-Bootscreen nützlich: Der Stern darf pink
+plastisch wirken, aber die Menüfläche darf nicht pink werden. Eine Auswahlzeile darf
+einen Rahmen oder Marker erhalten, nicht nur eine pinke Textfarbe. Eine Standardaktion
+darf pink akzentuiert sein, aber der LUKS-Prompt darf nie als allgemeine Desktop-
+Auswahl gestaltet werden. Die Einheit „4-px-Raster“ ist eine nützliche Inspirationsregel,
+wenngleich GRUB keine CSS-/Kit-Metriken besitzt. Die Sputnik-Assets können auf
+Pixelmultiplikationen von 4 px, großzügigen Außenabständen und klaren Ecken basieren.
+
+Orbit Kit verwendet Moritz Pulse für Überschriften, Moritz Beat für normale
+Oberflächentext und Moritz Code für Zahlen und Code. Im frühen Sputnik-Kontext bedeutet
+das keine automatische Fontdependenz. Der GRUB-Renderer verwendet ein `pf2`-konvertiertes
+Fontasset. Der Rust-Splash darf eine statische Bitmap-Font, eine eingebettete bekannte
+Fontdatei oder nur neutrale Status-Symbole verwenden. Für die Freigabe muss jedes frühe
+Fontformat eine Prüfquelle, Lizenzinformation und eine UTF-8-/Glyphenabdeckung besitzen.
+Orbit Kit selbst darf als direkte Quellreferenz dienen, aber nicht als initramfs-
+Pflicht. Das gemeinsame visuelle System ist ein **Asset-Vertrag**, kein ABI-Vertrag.
+
+Die Orbit-Widget-API zeigt, dass `Shortcuts`, `Shortcuts`-Mnemonic und Tastenkürzel
+einen großen Teil von Accessibility ausmachen. Sputnik kann dieses Prinzip übernehmen,
+indem jede Bootfunktion auch ohne Maus, ohne Mauszeiger und ohne Desktop-Fokus erreichbar
+bleibt. Der sichtbare GRUB-Menüpunkt ist der zentrale Tastatur-Widgetersatz.
+Die Pfeiltasten, Enter, Escape, Recovery-/Kernelauswahl und die dokumentierten
+Bootkonventionen benötigen kein Orbit-Widgetobjekt.
+
+### Gemeinsame Farbtokens
+
+Die Orbit-Farbdokumentation definiert Pink als `#FF3D81`, Pink hell als `#FFC4D3`,
+Pink dunkel als `#C13A5C`, Wein als `#7A1535`, Tinte als `#0B0B0F`,
+Weiß als `#FFFFFF`, Graphit Fläche als `#2A2A32`, Fenster als `#222229`,
+Feld als `#131318`, Text als `#F2F2F6`, gedimmten Text als `#9A9AA8` und gesperrten
+Text als `#5E5E6C`. Die gemeinsame Kernpalette kann Sputnik verwenden, sobald die
+Bootassetrechte und die GRUB-/Framebuffer-Farbformate freigegeben sind.
+
+Die GRUB-Darstellung sollte nicht versuchen, alle Orbit-Grafitstufen
+per Pixel auf einem unbekannten Framebuffer nachzubilden. Die Minimalpalette für
+Sputnik ist ein tiefes Schwarz/Graphit für den Hintergrund, heller Text für primäre
+Beschriftung, gedimmter Text für Nebeninformation und Pink für eine Auswahl- oder
+Akzentmarkierung. Das Auswahlfeld darf mit `#FF3D81` gerahmt und mit Tinte oder
+Graphit gefüllt werden. Eine Fehlermeldung darf Pink als Markenfehlerfarbe verwenden,
+aber der Text muss zusätzlich klar sein. Eine rein farbige Fehlermeldung ist nicht
+ausreichend.
+
+Die Orbit-Bildschirmart kennt zusätzlich Erfolg in gedecktem Grün und Warnung in
+gedecktem Gelborange. Diese Farben dürfen im Splash-Status vorkommen, wenn sie in
+der Zielpalette verfügbar sind. Sie dürfen jedoch keine Bootentscheidung oder
+Passwortabfrage darstellen. Der sichere Fallback kann monochrom sein. Das System
+ist nicht mit einer Palette von „pink, grün, orange“ vollständig, wenn ein
+Farbwahrnehmungsproblem vorliegt.
+
+Ein spätes Orbit/OLED-Profil stellt alle Flächen weitgehend schwarz dar. Für Sputnik
+ist kein geschlossenes OLED-Template erforderlich. Das gemeinsame Prinzip lautet,
+dass die tiefsten Flächen zur Tinten-/Graphitrampe gehören und kein greller Vollweiß-
+Blinken entsteht. Das GRUB-Menü darf eine Auswahl auch in normaler Helligkeit
+markieren. Der Bootsplash darf keinen schnellen Blinkeffekt oder einen stroboskopischen
+Puls verwenden.
+
+### Kontrast- und Lesbarkeitsgrundlage
+
+Der Sputnik-Text muss mindestens so kontrastreich sein wie Orbit-Text auf dunklem
+Hintergrund. Der Standardtext `#F2F2F6` auf Graphit `#2A2A32` beziehungsweise Tinte
+`#0B0B0F` bietet eine klare Primärlesbarkeit. Gedimmter Text ist für Nebeninformationen
+gedacht und darf nicht für kritische Menüoptionen oder den LUKS-Prompt verwendet werden.
+Der Text im LUKS-Prompt darf nicht ausgedimmt werden. Der Text muss bei 1280×720,
+1920×1080, 2560×1440, 4K-Displays, 4:3-Textkonsole und HiDPI mit ausreichend großer
+Fontgröße lesbar bleiben.
+
+Die Auswahl darf nicht nur über die Pinkfarbe erkennbar sein. Sie erhält einen Rahmen,
+eine linke Markierung, eine deutlich hellere Textstufe oder eine dunkel gefüllte
+Unterfläche mit kontrastreichem Rand. In einem textlichen GRUB-Menü reichen ein `>`-
+Zeichen oder ein invertierter Hintergrund. Der TTY-Fallback kann einen Rahmen aus
+ASCII oder Terminalinvertierung verwenden. Beide Methoden erfüllen ein Kontrast-
+und Farbwahrnehmungsprinzip.
+
+Ein 90er-/2000er-plastischer Stern darf nicht hinter Menüeinträgen liegen. Die
+Dekoration soll 4-Pixel-Abstände, klare Kanten und konsistente Höhen verwenden.
+Der Stern darf bei kleinen Auflösungen schrumpfen, aber niemals den Auswahlbereich
+verdecken. Bei HiDPI darf eine 4K-Quelle nicht doppelt skaliert werden. Der
+Frame-/Asset-Budget muss zuerst Lesbarkeit und Statussicherheit messen.
+
+Die Orbit-Oberfläche nutzt `Theme::speak` und `App::announce` für Screenreader.
+Sputnik darf diese API nicht in den frühen Boot übernehmen. Die Initialisierung muss
+stattdessen einen sichtbaren Text- oder TTY-Fallback besitzen. Ein späterer
+Screenreader im Orbit-Greeter kann Anmeldeinformationen sprechen, sobald der
+Desktop-Sitzungsumgebungsweg erreicht ist. Er darf nicht den verschlüsselten
+Initramfs-Prompt simulieren oder zusätzliche Eingaben empfangen.
+
+### Gemeinsame Layoutprinzipien
+
+Orbit-Layouts nutzen 4-Pixel-Raster, Flex-/Grid-Komponenten und klare Abstände.
+Diese Regeln sollen nur als visuelle Vorlage dienen. Der GRUB-Menütext hat keine
+DOM-/CSS-/Flex-Engine und die frühe Rust-Renderer braucht keine Widget-Breite.
+Das gemeinsame Layout soll stattdessen einen klaren, symmetrischen, deterministischen
+Bereich definieren:
+
+1. Der obere Bereich enthält Titel, Marke oder neutrale Systembezeichnung.
+2. Der mittlere Bereich enthält die Bootauswahl oder die neutrale Statusfläche.
+3. Die untere oder seitliche Fläche enthält Bedienhinweise und Fallback-Optionen.
+4. Kritische Texte besitzen Priorität vor dekorativen Assets.
+5. Die Auswahl bleibt innerhalb eines bekannten Safe-Area-Rands.
+6. Bei Überschreiten der Höhe werden Einträge gescrollt, nicht abgeschnitten.
+7. Bei fehlendem Menülayout wird Text ohne Dekoration verwendet.
+
+Für einen 1920×1080-Splash kann das Sternmotiv in der oberen oder mittleren Mitte
+liegen, ohne die Statuszeile abzudecken. Auf einem 3840×2160-Display kann die Quelle
+in einer 1920er-Auflösung gerastert oder direkt mit proportionalem Skalieren angezeigt
+werden. Die Darstellung darf nicht als einfaches Strecken eines 16:9-Bildes auf 16:10,
+21:9 oder 4:3 ausgeführt werden. Das PinkStarOS-Logo muss in proportionenbehaltenem
+Aspect-Ratio gerendert werden.
+
+Orbit nutzt Ausgaben, Arbeitsbereiche und 8-px-Fensterabstände. Dieser Desktop-
+Konzern darf nicht in das GRUB-Menü kopiert werden. Für Sputnik ist ein einziger
+Primärmonitor ausreichend. Der Rust-Splash darf bei mehreren Ausgaben nur einen
+kontrollierten Output verwenden und den Greeter anschließend die Displayanordnung
+übernehmen lassen. Das GRUB-Menü soll auf dem im Menü sichtbaren Primärmonitor
+erscheinen.
+
+### Schriftrollen und frühe Assetkonfiguration
+
+Die gemeinsame Schriftzuordnung lautet:
+
+- Moritz Pulse für große Überschriften und Branding im Desktop.
+- Moritz Beat für normalisierte Oberflächentexte im Desktop.
+- Moritz Code für Zahlen und technische Codeausgaben.
+- Im GRUB-Menü wird eine konvertierte, geprüfte GRUB-Schrift mit Umlaute- und
+  ASCII-Abdeckung verwendet.
+- Im Rust-Splash werden ausschließlich kleine Status- oder Brandingassets verwendet,
+  bis eine kleine Fontlösung mit Testabdeckung freigegeben ist.
+- Die Textkonsole verwendet keine Desktop-Schriftbibliothek.
+
+Die Orbit-Fonts können über separate Pakete bereitgestellt werden. Sputnik darf nicht
+voraussetzen, dass `/usr/share/fonts` gemountet ist oder dass die Orbit-Fontpakete
+bereits installiert sind. Alle frühen GRUB-/initramfs-Dateien müssen lokal oder in
+GRUB-internen Pfaden vorhanden sein. Eine fehlende Fontdatei darf nicht zu einem
+gesperrten Boot führen.
+
+Eine spätere Assetpipline kann den Orbit-Namen Moritz Beat als Referenz für die
+Fontsource verwenden. Die Output-Assets sollen `.pf2` für GRUB, eine statische
+Bitmapfont für den frühen TTY-/Rasterer oder eine deterministische Zeichensatz-
+Assetdatei für den Rust-Splash sein. Die Kette muss zeigen, aus welcher Source,
+welcher Fontversion und welchem Exporttool das File stammt.
+
+Die Schrift-Metrik darf im GRUB-Menü keine Fallbackglyphen durch einen leeren
+Quadratblock ersetzen. Mindestens Deutsch und Englisch müssen getestet werden.
+Die deutschen Umlaute ä, ö, ü, ß und die englische ASCII-Abdeckung müssen
+vorhanden sein. Bei RTL-, CJK- oder Emojibedingungen darf keine späte
+Desktoplokalität angenommen werden; der frühe Path kann ASCII-/Umschalttext
+verwenden.
+
+### GRUB/Orbit Visuelle Synchronisation
+
+Die GRUB-Themenkonfiguration soll dieselbe Markenrichtung wie Orbit verwenden:
+
+- dunkle Hintergründe,
+- Graphit- und Tintenflächen,
+- Pink nur als Akzent,
+- plastischer Stern mit dezenter Lichtkante,
+- klare Auswahlmarkierung,
+- geringe geometrische Dichte,
+- keine grellen Animationen,
+- Lesbarkeit vor detaillierter Grafik,
+- gleiche Logoquelle wie Orbit/PinkStarOS,
+- Text-/Kernel-/Recoveryeintrag nicht hinter Bild versteckt.
+
+Das GRUB-Thema darf keine Orbit-Klassen importieren. Es braucht keine Orbit-
+Themekonfigurationsdatei, keinen Orbit-Settings-Store und keine Desktop-IPC-
+Verbindung. Eine gemeinsame `theme-tokens`-Datei kann als Build-Eingabe für
+GRUB, Rust-Splash, GTK/Qt-Themes und spätere Orbit-Packagingwerte dienen.
+Die finalen Pixelwerte werden bei jeder Plattform in der jeweils passenden
+Darstellungsform exportiert. Ein Textfont soll nicht direkt aus einer
+Desktop-Bibliothek kopiert werden.
+
+Eine gemeinsame Buildsource kann die Werte aus dem Orbit-Branding erzeugen:
+`Pink`, `PinkLight`, `PinkDark`, `Wine`, `Ink`, `Window`, `Field`,
+`Text`, `TextDim`, `GraphiteFace`, `GraphiteEdge`. Für Sputnik können weniger
+Tokens reichen. Die Source des Token-Manifests muss eine Reihenfolge, eine
+Lizenzquelle und einen SHA256-Hash enthalten.
+
+Bei einer Änderung der Orbit-Farbe dürfen GRUB und Bootsplash nicht automatisch
+erneut gebaut werden, wenn keine Assetvalidierung erfolgt. Die Synchronisierung
+läuft über Buildpipeline und Paketrelease, nicht über eine Live-Abfrage von
+Orbit. Das Bootasset darf keine `/home`- oder `~/.config/pinkstaros/desktop.toml`
+Datei lesen. Eine Benutzeroption für OLED oder Akzentfarbe darf den
+Sicherheits- und Kontrastmodus nicht unbemerkt setzen.
+
+### Orbit Kit als keine Laufzeitkopplung
+
+Die folgenden Abhängigkeiten sind ausdrücklich verboten:
+
+- Import von `orbit-kit` in die frühe initramfs-Binary.
+- Wayland- oder Smithay-Aufruf vor dem Greeter.
+- libseat oder DRM-Besitz des Orbit-Compositors im Initramfs.
+- Öffnen eines Orbit/Compositor-IPCSockets durch Sputnik.
+- Lesen von `~/.config/pinkstaros/*.toml`.
+- Verwenden von `orbit-session`, `orbit-greeterd`, `orbit-lock` oder
+  `orbit-auth` als Splash-Renderer.
+- Laden von `orbit-comp` nur zur Darstellung eines Hintergrunds.
+- Einbinden von GTK-, Qt-, Adwaita-, Kvantum-, Mesa-/GLES-Laufzeitpfaden
+  als Voraussetzung des frühen Splash.
+- Aufruf des Desktop-Soundsystems im Initramfs.
+
+Ein Rust-Projekt darf Orbit Kit-Quellen verwenden, um ein gemeinsames
+Bildformat oder eine Designkonvention zu verstehen. Es darf keine
+Workspaceabhängigkeit oder ein Bibliotheksfeature eröffnen, das eine
+Wayland-, Cosmic-Text-, Tiny-Skia- oder Cosmic-Text-Laufzeitabhängigkeit
+einführt. Der `cosmic-text`-Textstack kann für die Desktopgrafik verwendet
+werden, ist aber nicht als P0-Abhängigkeit der frühen Boot-Phase freigegeben.
+
+Die Architekturnachweisprüfung soll die Initramfs-Binary mit
+`ldd`, `readelf`, Cargo-/Debian-Abhängigkeitslisten und einem
+Dependency-Closure-Test prüfen. Das frühe Paket darf keine Wayland-, GTK-
+oder Qt-Bibliothek deklarieren. Eine reine Kopie statischer Assets ist
+erlaubt. Eine dynamische Bibliothekskopplung an Orbit ist verboten.
+
+Die spätere Desktopversion darf sich aus den gleichen Design-Tokens wie
+Sputnik bedienen. Der Greeter darf Orbit Kit für die Anmeldeoberfläche
+verwenden. Der Greeter darf das Sputnik-Animationsergebnis übernehmen,
+zum Beispiel einen statischen, ausklingenden Stern als Hintergrund. Er darf
+jedoch nicht den Initramfs-Splashprozess wiederverwenden oder neu starten.
+
+### Greeter- und VT-Integration
+
+Orbit greeterd belegt laut Repositorydokumentation VT 7 und startet einen
+Compositor mit einem Anmeldebildschirm im Benutzernamen `orbit-greeter`.
+PAM läuft in einem separaten Workerprozess. Greeter und Sperrbildschirm
+teilen `orbit-auth`. Der lokale Compositor verwaltet DRM und Eingaben.
+Sputnik muss diese VT-Konvention nicht selbst nachbauen, darf aber den
+Sicherheitsübergang beachten.
+
+Die Übergabereihenfolge lautet:
+
+1. Der Initramfs-Splash erkennt den Root-Mount- oder Greeter-Nachbereitungszustand.
+2. Der Splash stoppt Animation, Master/Framebuffer und VT.
+3. Das LUKS-Gate wird vollständig abgeschlossen und nicht von einem
+   Desktopprompt verdeckt.
+4. systemd startet die normalen Dienste.
+5. `orbit-greeterd` startet erst, wenn die Session-/DRM-Lösung verfügbar ist.
+6. Der Greeter übernimmt die Ausgabe mit Orbit Kit.
+
+Das Sputnik-Asset darf keine verbliebene VT 7 oder VT 1 annehmen. Die
+tatsächliche VT aus dem Orbit-/systemd-Kontext wird ermittelt. Ein Blackout
+oder eine VT-Sperre führt zu einem LUKS-/Greeter-Hard-Fail. Der Splash darf
+den Greeter nicht durch eine letzte, langlebige KMS-Ebene verdecken.
+
+Ein VT-Wechsel zu einer Textkonsole darf nicht die DRM-Masterkontrolle
+des Orbit-Compositors voraussetzen. Der Prozess muss bei Text-/Serial-
+Fallback keine Escape-Sequenzen senden, die eine Headless-Konsole
+verwirren. Ein Greeterfehler darf nach Umbra-/Recovery-Textpfad führen,
+nicht zu einem dauerhaften Sputnik-Lauf.
+
+### Orbit-Login- und Sperrbildschirmbezogene Regeln
+
+Der Orbit-Sperrbildschirm zeigt auf jedem Bildschirm ausschließlich
+die Sperrfläche oder Schwarz. Tastenkürzel gehen ausschließlich an das
+Sperrprogramm, außer der ausdrücklich erlaubten VT- oder IPC-Aktionen.
+Ein abgestürzter Sperrclient lässt die Sitzung gesperrt und schwarz.
+Diese Sicherheitsrichtlinie darf nicht durch den frühen Sputnik-Splash
+umgangen werden. Sputnik darf keinen Autologin, kein Umgehen von PAM
+und keine Umleitung des Passwortschritts anbieten.
+
+Der Orbit-Greeter kann eine große Uhr und ein Datum in Moritz Pulse
+anzeigen. Der Sputnik-Bootscreen darf eine neutrale Zeit-/Statuszeile
+zeigen, wenn die Uhr bereits synchronisiert ist, sollte aber keine
+Systemzeitbehauptung vor NTP oder RTC setzen. Das frühe Boot benötigt
+keine Uhr. Eine Uhr darf keine Systemlücke verschleiern.
+
+Der Orbit-Greeter verwendet wahrscheinlich Hilftext und ein gemeinsames
+Font-/Farbtheme. Sputnik darf dieselbe Textgröße und Kontrastvorlage
+verwenden. Eine 1:1-Kopie des Greeter-Layouts ist nicht erforderlich,
+weil der frühe Boot keine Desktopfenster kennt.
+
+Der spätere Sperrbildschirm darf das Sputnik-Markenthema adaptiv
+wiederverwenden: dunkler Graphitgrund, pinker Akzent, Moritz Pulse
+für Datum-/Uhr, Moritz Beat für Text, keine große pinke Fläche.
+Diese Wiederverwendung erfolgt in Orbit Kit oder in einer Orbit-
+Greeterkomponente, nicht im Initramfs.
+
+### Gemeinsame Assetquellen und Packagegrenzen
+
+Orbit besitzt folgende relevante Assets:
+
+- Cursor-Thema unter `assets/cursors`.
+- Icon-Thema unter `assets/icons`.
+- Hintergrundbilder unter `assets/backgrounds`.
+- Fonts unter `assets/fonts`.
+- GTK-/Qt-Themes unter `assets/themes` und `packaging/themes`.
+- Farb- und Themetokens in `docs/COLORS.md`,
+  `docs/THEMES.md`, `crates/orbit-kit/src/theme.rs`,
+  `crates/orbit-comp/src/deco/theme.rs` und
+  `assets/themes/tokens.toml`.
+
+Sputnik darf die Markenquellen wiederverwenden, aber nicht die Paket-
+Abhängigkeit übernehmen. Das spätere Debian-Paket `orbit-theme-*` und
+`orbit-fonts` sollte nicht als Voraussetzung für `sputnik-splash`
+benannt werden. Der Sputnik-Build kann in der PinkStarOS-Quelle oder
+einem gemeinsamen Brand-Repository eine eigene kopierte Assetausgabe
+erzeugen. Diese Kopie benötigt Hash, Lizenz und Source-Commit.
+
+Die Orbit-Assetquelle stellt auch Icons mit Graphit-, Schwarz-, Grau-
+und Weißfarben sowie Pink als kleinen Akzent bereit. Sputnik sollte
+keine Desktop-Iconbibliothek in den Initramfs aufnehmen. Ein simples
+Stern-/Warnsymbol als eigenes kleines Raster ist besser als ein
+vollständiges Icon-Theme.
+
+Die Paketpipeline von Orbit baut GTK-, Qt-, Cursor-, Icon- und Font-
+Pakete mit `dh-cargo`, `lintian` und separaten Debian-Paketständen.
+Für Sputnik müssen keine Orbit-Pakete kopiert werden. Die Sputnik-
+Paketintegration sollte sich an den Debian-Paketkonventionen orientieren:
+separates GRUB-Theme-Paket, separates Splash-/Initramfs-Paket oder
+ein kontrolliertes Metapaket, klarer `Depends`-/`Conflicts`-/`Replaces`,
+lintian-Tests und gepflegte Conffiles.
+
+Die gemeinsame Paketquelle darf keine `Postinst`-Befehlszeile aus
+Benutzerdaten bilden. Eine generierte GRUB-Datei darf keine Shell-
+Sonderzeichen aus einer Orbit-Konfiguration übernehmen. Assetinstall-
+Pfade werden validiert und canonicalisiert.
+
+### Lokalisierung nach Orbit-Vorbild
+
+Orbit verlangt Deutsch und Englisch. Der deutsche Quelltext ist der
+Schlüssel, eine englische Übersetzung wird in einem eingebetteten
+Katalog gehalten. Der Katalog verlangt vollständige Platzhalter.
+Ein fehlender Eintrag fällt auf Deutschen zurück. Die gleiche
+Doktrine kann für Sputnik gelten:
+
+- GRUB-Menütexte in einem kleinen DE/EN-Katalog.
+- Rust-Splashstatus in einer kleinen DE/EN-Tabelle.
+- Keine zusammengesetzten Sätze aus Textteilen.
+- Deutsche Umlaute und englische US-Rechtschreibung konsistent.
+- Zukünftige Sprachen verwenden separate Catalogs.
+- Keine Systemlocale lesen, bevor das Root-Dateisystem gemountet ist.
+- Bei Unsicherheit neutrale Symbole oder sichere englische ASCII-Texte.
+
+Orbit setzt mit `desktop.toml` eine Sprache, etwa `system`, `de`
+oder `en`, und folgt `LC_ALL`, `LC_MESSAGES` und `LANG`. Sputnik darf
+diese Datei nicht vor dem Initramfs-Rootmount lesen. Für den frühesten
+Boot wird eine Kerneloption, eine in den initramfs eingebettete
+Konfiguration oder ein neutraler ASCII-String verwendet. Nach der
+Anmeldung übernimmt Orbit die vollständige sprachliche Konfiguration.
+
+Die GRUB-Lokalisierung kann unterschiedliche Menutexte aus zwei
+Konfigurationsvarianten besitzen. Das GRUB-Fontasset muss beide
+Sprachen abdecken. Der Rust-Splash soll keine vollständige
+Lokalisierungsbibliothek einbinden. Ein Status „Entsperre Laufwerk“
+ist deutsch oder englisch über eine kleine Tabelle möglich.
+Ein unbekannter Katalogfall führt zum neutralen Text oder zur
+Textkonsole.
+
+### Accessibility im Bootpfad
+
+Orbit Kit bietet `theme.speak`, Widget-`speech`, `App::announce` und
+`Runtime::say`. Diese Technologien sind im frühen Boot nicht verfügbar,
+weil TTS- und Wayland-Dienste fehlen. Der Sputnik-Plan muss deshalb
+eine separate Accessibilityschicht definieren:
+
+- Der GRUB-Menüpfad ist vollständig per Tastatur bedienbar.
+- Pfeile, Enter und Escape haben dokumentierte Wirkung.
+- Der Auswahlrahmen ist nicht nur farblich gekennzeichnet.
+- Ein hoher Kontrastmodus kann die Pink-/Graphitfarbtöne entfernen.
+- Der Text-Fallback zeigt die gleiche Auswahloptionen in ASCII.
+- Der LUKS-Prompt ist immer sichtbar und nicht hinter Animation.
+- Keine Blink-/Pulsanimation darf als Pflicht gesetzt werden.
+- Eine reduzierte Bewegung oder statisches Bild ist möglich.
+- Ein Screenreader kann nach Greeterstart die Desktop-Oberfläche lesen,
+  nicht den verschlüsselten Prompt.
+- Kleine Fenster oder Monitore dürfen keine kritischen Optionen ausblenden.
+
+Eine Option „reduced motion“ darf in Orbit, GRUB und Splash gemeinsam
+benannt werden, muss aber unabhängig implementiert sein. Ein Zustand
+darf nicht aus der Desktopkonfiguration in den Initramfs greifen.
+Der gemeinsame Tokenname dokumentiert nur den gewünschten Effekt.
+
+Der Bootpfad darf keine Tastatur nur in einer Maus-/Widget-API
+beurteilen. Eine ASCII-Konsole ist der primäre Accessibility-Fallback.
+Der Textmodus sollte bei sehr kleiner Auflösung, fehlendem KMS,
+fehlendem Framebuffer oder unbekannter Font bevorzugt werden.
+
+### Orbit Kit und Rust-Splash-Designziele
+
+Ein späterer Sputnik-Rust-Prozess kann eine interne Layoutstrategie
+haben, die wie ein einfaches Orbit-Kit-Layout aussieht:
+
+- eine Wurzelfläche,
+- ein mittlerer Bereich,
+- ein optionaler Titelblock,
+- ein optionales Statusblock,
+- ein dekoratives Asset,
+- ein explizites Safe-Area-Rechteck,
+- ein Stop-/Fail-Fallback.
+
+Diese Struktur darf keine Orbit-API oder Rust-Crate-Dependency
+einführen. Eine kleine `Rect`-, `Point`- und `Size`-Implementierung
+ist ausreichend. Eine öffentliche Layoutlibrary ist nicht erforderlich.
+
+Die plastische Sternvisualisierung kann durch die Orbit-Farbtokens
+und -Verläufe inspiriert werden:
+
+- Oberkante: `#FFC4D3`.
+- Mittenkante: `#FF3D81`.
+- Schattenseite: `#C13A5C`.
+- Kontur: `#7A1535`.
+- Tinte für innere Kanten: `#0B0B0F`.
+- Graphit für Schatten/Fallbackflächen.
+
+Der Bevel darf kleine helle und dunkle Kanten besitzen. Er darf kein
+grafisches Interface vortäuschen. Der Stern darf nicht als
+Fortschrittsanzeige oder prozentuale Bootabdeckung dargestellt werden.
+Ein Statuswert darf nur aus einer echten Service-/Mount-/Initramfs-
+Quelle kommen.
+
+Die Vorbereitung kann entweder Live-Raster oder vorberechnete Frames
+verwenden. Live-Raster benötigt CPU-/Geometriecode und ein echtes
+Pixel-/Framebuffer-Pufferformat. Vorgerenderte Frames benötigen
+Speicher und Assetgröße. Die Testentscheidung muss anhand von
+Messungen erfolgen. Orbit Kit verwendet CPU-Rasterung mit tiny-skia,
+aber das frühe Sputnik-Binary darf tiny-skia nicht einfach übernehmen,
+wenn die Zielgröße und die Initramfs-Bibliotheken dies nicht rechtfertigen.
+
+### Assetbuild und Orbit-Brand-Kopplung
+
+Eine mögliche gemeinsame Buildphase:
+
+1. Die PinkStarOS-/Orbit-Brandquelle erzeugt oder enthält das Logo,
+   den Stern und die Farbtokens.
+2. Ein Brand-Manifest prüft Quelle, Lizenz und Hash.
+3. Ein Sputnik-Export erstellt GRUB-Assets in Zielgrößen.
+4. Ein Sputnik-Export erstellt `.pf2`-Fontassets.
+5. Ein Initramfs-Export erstellt nur kleine, statische
+   Splashassets.
+6. Ein Orbit-Export erstellt GTK-/Qt-/Icon-/Cursor-Assets aus
+   denselben visuellen Werten.
+7. Das Release-Manifest verbindet Commit, Hash und Lizenz.
+8. Der Debian-Paketbau prüft die Dateien nach dpkg und lintian.
+
+Die Pipeline darf keine Webservice-Abhängigkeit bei jedem Build
+haben. Die Quellwerte müssen im Repository oder in einem
+vendorisierten Brandpaket liegen. Die Asseterzeugung soll offline
+laufen. Ein fehlender Brandtoken darf den Build mit einer klaren
+Fehlerquelle brechen.
+
+Orbit testet GTK 3/4, libadwaita, Qt 5/6 und Kvantum. Sputnik kann
+dieses Theme nicht direkt testen. Es soll aber dieselben Farbtokens
+als visuelle Vergleichsbasis verwenden. Ein Screenshotvergleich darf
+nur dann als erfolgreich gelten, wenn Lesbarkeit, Auswahl und
+Kontrast geprüft sind. Ein Bildvergleich darf keinen UI-Befehl oder
+PAM-Schritt ersetzen.
+
+Das gemeinsame Branding darf keine separate Orbit-Lizenz für GRUB-
+Assets annehmen. Die Moritz Fonts werden unter MOL 1.0 geführt.
+Die Orbit-Repository-Lizenz und MOL-Dokumente dürfen nicht
+automatisch auf fremde Brandlogos angewandt werden. Die Assetrechte
+müssen für jedes File einzeln geprüft werden.
+
+### Orbit-Leistung und Sputnik-Performance
+
+Orbit optimiert Desktopprozesse durch Idle-Rendering, wenige
+Aktivierungen und keine unbedingten Animationsloops. Die Pixel-
+und Widgetfläche wird nur bei Änderungen gerendert. Sputnik soll
+dieses Grundprinzip übernehmen: kein kontinuierlicher Timer im
+Textmodus, kein leerer GPU-Loop im Initramfs, kein endloser
+Stern bei fehlerhaftem Status.
+
+Eine Orbit-/Kit-Inspiration führt zu folgenden Splash-Metriken:
+
+- Rendering nur bei definierter Statusänderung oder begrenztem Frame.
+- Keine `timer`-Loop im TTY-Fallback.
+- Begrenzte Animation von 15 bis 30 fps in langsamen Umgebungen.
+- Kein 60-fps-Ziel, das das frühe Boot dominiert.
+- Keine Speicherallokation pro Frame.
+- Keine KMS-Mapping-Allokation pro Animation.
+- Keine Systemlogdatei pro Frame.
+- Klare Stopdeadline nach `SIGTERM`, Rootübergabe oder Timeout.
+
+Orbit berücksichtigt Worker-Threads für lange Datei-/Dekodierungs-
+arbeit. Sputnik darf keine frühe Worker-Threadbibliothek für
+Bilddekodierung starten, wenn ein statisches oder vorberechnetes
+Frame schneller ist. Eine CPU-/RAM-Messung soll den Asset-
+Pufferbudget entscheiden. Ein großer PNG- oder JPEGBildpuffer
+ist in initramfs-tools keine Desktop-Bildtabelle.
+
+Die Performanceprüfung darf keine Bootzeitmessung aus einem
+einzelnen Kaltstart ableiten. Der Test benötigt mindestens
+mehrere Wiederholungen mit NVMe, SATA, USB und langsamerer
+Hardware. Die LUKS-Abfrage hat Vorrang vor einer millisekundigen
+Animation.
+
+### Orbit-Theme-Paket und Sputnik-Paketabgleich
+
+Orbit dokumentiert eigene Debianpakete:
+
+- `orbit-theme-icons`,
+- `orbit-theme-cursors`,
+- `orbit-theme-gtk-qt`,
+- `orbit-fonts`,
+- `orbit-backgrounds`,
+- `orbit-session`,
+- `orbit-login`,
+- `orbit-desktop`.
+
+Sputnik darf nicht behaupten, dass diese Pakete bereits existieren,
+wenn die öffentliche Releaseversion dies nicht bestätigt. Es darf
+auch keine Runtime-Abhängigkeit auf `orbit-theme-*` setzen. Das
+Sputnik-Splashpaket kann zu einer späteren Distribution ein
+Metapaket `pinkstaros-boot-theme` referenzieren, muss aber
+abgegrenzte GRUB-/initramfs-Abhängigkeiten besitzen.
+
+Eine mögliche Paketbeziehung lautet:
+
+- `pinkstaros-grub-theme` installiert Assets unter `/boot/grub/themes/sputnik`.
+- `pinkstaros-splash` installiert das Rust-Binary und den Initramfs-Hook.
+- `orbit-theme-*` und `orbit-fonts` werden erst in der normalen Sitzung genutzt.
+- Keine Cross-Dependency von `orbit-fonts` zu `pinkstaros-splash`.
+- Keine Cross-Dependency von `pinkstaros-splash` zu `orbit-kit`.
+
+Ein lateres Metapaket kann beide Pakete empfehlen. Ein Recommends-
+Feld darf keinen Text- oder LUKS-Fallback entfernen. Die sichere
+Installation ist default text/GRUB bis P0-Abnahme.
+
+### I18n- und Orbit-Textprüfung
+
+Für Sputnik müssen DE/EN-Textquellen vorliegen. Der Test prüft:
+
+1. Vollständige englische Übersetzung.
+2. Keine zusammengesetzten Satzschlüssel.
+3. Deutsche Umlaute in einem Menü und einer Statuszeile.
+4. Fehlender Übersetzungseintrag führt zu deutscher oder neutraler
+   Ausgangszeile.
+5. Keine Platzhalter werden ausgelassen oder erfunden.
+6. Die Option „Recovery“ ist in beiden Sprachen verständlich.
+7. „Older kernel“ beziehungsweise „älterer Kernel“ ist klar.
+8. „LUKS“ wird als verschlüsselter Laufwerksprompt erklärt.
+9. Keine Passwortzeichen werden im Textjournal gespeichert.
+
+Orbit I18n testet jedes Programm auf einen vollständigen englischen
+Katalog. Sputnik soll keinen separaten kompletten Orbit-Katalog
+einsammeln. Es darf nur die Bootmenütexte aufnehmen, die für den
+Start nötig sind. Die Desktop-Oberfläche übernimmt die weitere
+Mehrsprachigkeit.
+
+### Testmatrix Orbit-Kompatibilität
+
+Die folgenden zusätzlichen Testfälle koppeln das Bootdesign an Orbit,
+ohne eine Laufzeitkopplung anzunehmen.
+
+### Testfall ORB-S-001: Visuelle Werte synchron
+
+**Bereich:** Branding und Tokens.  
+**Durchführung:** Der Orbit-Farbwert `#FF3D81`, `#FFC4D3`, `#C13A5C`,
+`#0B0B0F`, `#F2F2F6` und Graphitwerte werden gegen die Sputnik-
+Assetpipeline verglichen.  
+**Erwartung:** Die exportierten Werte entsprechen dem gemeinsamen
+Manifest. Keine unerkannte Farbwandlung tritt auf.  
+**Abnahme:** `build manifest` enthält Hash und Source.
+
+### Testfall ORB-S-002: Keine Orbit-Bibliotheken im Initramfs
+
+**Bereich:** Dependencies.  
+**Durchführung:** Das initramfs wird entpackt und auf Orbit-, GTK-
+Wayland-, Smithay-, Mesa- und Desktopbibliotheken geprüft.  
+**Erwartung:** Keine Pflichtdependency. Nur die ausdrücklich
+zugelassenen KMS-/Framebuffer-/TTY-/Fontartefakte sind vorhanden.  
+**Abnahme:** Dependency-Closure-Bericht ohne Desktoplink.
+
+### Testfall ORB-S-003: Textmenü bei defektem Orbit Kit
+
+**Bereich:** Graceful fallback.  
+**Durchführung:** Alle Orbit-Pakete werden aus einer isolierten
+QEMU-VM entfernt, aber GRUB und initramfs werden gestartet.  
+**Erwartung:** GRUB-Menü, LUKS-Prompt und Textboot funktionieren.
+Das Splashasset kann fehlen, darf aber den Boot nicht blockieren.  
+**Abnahme:** Kein Orbit- oder Wayland-Fehler erscheint im
+System-Notstart.
+
+### Testfall ORB-S-004: Greeter übernimmt nach Splash
+
+**Bereich:** VT-/Greeterübergang.  
+**Durchführung:** Ein normaler Orbit greeterd wird gestartet und
+ein falscher Splashprozess wird nach Stopp beobachtet.  
+**Erwartung:** Keine Doppel-VT, kein Master-/Waylandkonflikt,
+kein sichtbarer alter Stern.  
+**Abnahme:** Orbit greeter empfängt die Eingabe und setzt eine
+korrekte Anmeldeoberfläche.
+
+### Testfall ORB-S-005: Orbit Sperrbildschirm bleibt separat
+
+**Bereich:** Sicherheit.  
+**Durchführung:** Der Boot-Process wird nach Login mit dem
+Orbit-Sperrbildschirm getestet.  
+**Erwartung:** der Sperrbildschirm sperrt Eingaben, zeigt Schwarz
+oder Sperrfläche und lässt keine Sputnik-Splasheingabe durch.  
+**Abnahme:** keine Verbindung zwischen Splash und Lockprocess.
+
+### Testfall ORB-S-006: Moritz-Beat-Font fehlt
+
+**Bereich:** Fontfallback.  
+**Durchführung:** Das Paket `orbit-fonts` wird in einer isolierten
+VM entfernt.  
+**Erwartung:** GRUB- und Initramfs-Assets bleiben funktionsfähig
+oder wechseln auf Text. Keine Dateisystemabhängigkeit.  
+**Abnahme:** Boot- und LUKS-Funktion bleiben erhalten.
+
+### Testfall ORB-S-007: Orbit-Assetlizenz fehlt
+
+**Bereich:** Lizenzgate.  
+**Durchführung:** Das Brand- oder Fontasset besitzt keinen
+Lizenz-/Sourceeintrag.  
+**Erwartung:** Sputnik-Build markiert das Asset als blocked.
+GRUB/Text-Fallback bleibt möglich.  
+**Abnahme:** keine Stable-Freigabe.
+
+### Testfall ORB-S-008: HiDPI- und Scalewechsel
+
+**Bereich:** Orbit/HiDPI.  
+**Durchführung:** Der Orbit Desktop verwendet 1×/2×-Skalen und
+ein externes 4K-Display. Im Boot wird 3840×2160 und 1920×1080
+getestet.  
+**Erwartung:** Protonante Beibehaltung, lesbare GRUB-Texte,
+keine doppelte Skalierung.  
+**Abnahme:** echte Monitorbeobachtung.
+
+### Testfall ORB-S-009: Mehrere Outputs
+
+**Bereich:** Orbit/Compositor.  
+**Durchführung:** Zwei verschiedene Outputs werden während
+des Boots angeschlossen. Der Greeter übernimmt später.  
+**Erwartung:** Bootprompt auf dem Primärausgang, TTY bei
+unklarem Zustand, Greeter übernimmt beide.  
+**Abnahme:** keine versteckte LUKS-Abfrage.
+
+### Testfall ORB-S-010: Kontrastprofil
+
+**Bereich:** A11y.  
+**Durchführung:** Die Testpaletten werden auf Monochrom,
+Farbblindheit-Simulation und reduzierter Pinkabdeckung geprüft.  
+**Erwartung:** Auswahl und Status bleiben sichtbar, Textlesbarkeit
+bleibt.  
+**Abnahme:** keinen Farbcodieren alle Kritikalitäten.
+
+### Orbit-Kompatibilitäts- und Abnahmekriterien
+
+- Die gemeinsame visuelle Identität ist durch Farbtokens und
+  Sourceassets dokumentiert.
+- Die Orbit-Fonts sind Inspirations- und Brandreferenzen,
+  keine Initramfsabhängigkeit.
+- Das Sputnik-Binary benötigt weder Wayland noch Orbit Kit.
+- Das GRUB-Theme benötigt keine Orbitbibliotheken.
+- Der TTY-Fallback funktioniert unabhängig von Orbit.
+- Der Greeterübergang ist DRM- und VT-klar.
+- Die LUKS-Abfrage wird nicht durch Orbit-, Kit-, Theme- oder
+  Assetfehler verdeckt.
+- Orbit-Sitzungen können die Bootassets nicht ohne expliziten
+  Build-/Paketvertrag verändern.
+- Keine Benutzerkonfiguration aus `~/.config/pinkstaros` wird
+  vor dem Root-Mount gelesen.
+- Die Produktlizenz prüft Orbit Kit, Fonts, Icons, GTK/Qt,
+  Rust-Crates, GRUB und Debian-Pakete separat.
+- Das gemeinsame Design darf keine Hardwarekompatibilitäts-
+  oder Securitybehauptung erzeugen.
+
+### Orbit-Dokumentationsquellen
+
+Die konkrete Orbit-Unterlage für diese Ergänzung umfasst:
+
+- `docs/KIT.md`: Widget-Kit, Themeslots, Pixelraster, Moritz
+  Fonts, Widgets, Fokus, Announce/Screenreader.
+- `docs/COLORS.md`: Marken-, Graphit-, Text-, Zustand- und
+  Terminalfarben.
+- `docs/DESIGN.md`: Prozess-, Compositor-, DRM-, VT-, Greeter-
+  und Sitzungsarchitektur.
+- `docs/THEMES.md`: GTK 3/4, libadwaita, Qt/Kvantum, gemeinsame
+  Themesource und Dist-Generierung.
+- `docs/I18N.md`: Deutsch/Englisch, Kataloge, Platzhalter,
+  deutsche Textkonventionen.
+- `docs/PACKAGING.md`: Debian-Paketlogik, Orbitfont-/Theme-
+  Pakete, Lizenzen und Reproducible-Build-Ansatz.
+- `assets/README.md`: Cursor-, Icon-, Avatar- und Brandasset-
+  Regime.
+- `README.md`: Desktopkonfiguration, OLED, Skalierung,
+  Sperrbildschirm und Ausgabeprofile.
+
+Diese Quellen sind Architektur- und Designreferenzen, keine
+Belege für eine produktiv implementierte Sputnik-Laufzeitkopplung.
+Eine feste Kopplung besteht erst nach einem separate
+Architekturreview und einem freigegebenen, isoliert getesteten
+Implementierungscommit.
