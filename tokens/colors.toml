@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+#
+# Farbtokens des Sputnik-Bootthemas.
+#
+# Die Werte sind aus Orbit übernommen und werden hier nur gelesen, nie live
+# abgefragt: Eine Farbänderung in Orbit landet erst nach einem neuen Sputnik-
+# Build mit Prüfung im Bootthema (Asset-Vertrag, kein ABI-Vertrag).
+# tools/build.py bricht ab, wenn ein Token fehlt oder kein #RRGGBB ist.
+
+[source]
+repository = "https://github.com/MadeByMoritz/orbit"
+commit = "59373bdcb5200cdc096cd53af30af98ff6645228"
+license = "MOL-1.0"
+
+[source.sha256]
+"docs/COLORS.md" = "60e2bf3b940247abc5bb277841da3f16615375b8009d17425229563236fb1827"
+"crates/orbit-kit/src/theme.rs" = "2c9c950cabcdbdf70e9863ca398f1f51f45563cb61d89dc0a5200737ae6f340f"
+"crates/orbit-kit/icons/star.svg" = "ba0b4c0e58e2f2789d48d00ffa1ef35a442880c65af062e61b74f89f117346f1"
+
+[colors]
+# Marke: Pink ist Akzent, nie Fläche.
+pink = "#FF3D81"
+pink_light = "#FFC4D3"
+pink_dark = "#C13A5C"
+pink_hot = "#FF8FB3"
+wine = "#7A1535"
+ink = "#0B0B0F"
+white = "#FFFFFF"
+
+# Graphit-Rampe.
+graphite_light = "#4A4A56"
+graphite_top = "#3A3A44"
+graphite_face = "#2A2A32"
+graphite_mid = "#1C1C22"
+window = "#222229"
+field = "#131318"
+bevel_dark = "#0F0F13"
+raised_top = "#52525E"
+button_top = "#5A5A68"
+
+# Glas.
+glass_top = "#F4F4F8"
+glass_mid = "#C4C4D2"
+glass_bottom = "#8A8A98"
+
+# Text.
+text = "#F2F2F6"
+text_dim = "#9A9AA8"
+text_disabled = "#5E5E6C"

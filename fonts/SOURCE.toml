@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+#
+# Herkunft der eingebetteten Schriften. tools/build.py prüft jede Datei gegen
+# diesen Hash und bricht ab, wenn eine Datei fehlt, abweicht oder keine
+# Lizenz hat (Lizenz-Gate, Testfall ORB-S-007).
+
+[source]
+repository = "https://github.com/MadeByMoritz/fonts"
+commit = "b8d893f0c3a5634749f31ce0c618403e57d80a54"
+version = "1.3"
+license = "MOL-1.0"
+license_file = "MOL1.0.txt"
+
+[files]
+"MoritzPulse-Bold.ttf" = "5161bb9edc5561cd0b60e4bc48fe01b4172e53a68b2eb98a750d51ac6e7cccda"
+"MoritzBeat-Regular.ttf" = "0feb436837c781bc93138a7f53f8771ccf2886eb805e59fc836066a9e528066c"
+"MoritzBeat-SemiBold.ttf" = "459fdbe70a33ec38d05d00b56f4c167acb6b07c4865ba914e743cd7150e8db37"
+"MoritzCode-Regular.ttf" = "cf6ef560ab54938b34f827411e15ab2e2800db0d0819aea403d89252c75f0bcd"

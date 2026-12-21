@@ -1,0 +1,439 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+#
+# sputnik-grub-theme: install, remove and inspect the Sputnik GRUB theme of
+# PinkStarOS.
+#
+# The theme is copied to /boot/grub/themes/sputnik, so GRUB can read it even
+# when /usr is on an encrypted or LVM root. Configuration goes to
+# /etc/default/grub.d/sputnik.cfg; /etc/default/grub is never edited. Every
+# change is staged next to its target and swapped in with rename(2); if
+# update-grub fails, the previous theme and configuration are put back.
+#
+# All user input is checked against fixed lists. Nothing from the command
+# line or the system is ever passed to a shell for evaluation.
+
+set -eu
+umask 022
+
+VERSION=1.0.0
+PROG=sputnik-grub-theme
+
+ROOT=
+DATA=
+VARIANT=auto
+LANG_CHOICE=auto
+STYLE=auto
+GFXMODE=auto
+UPDATE=1
+QUIET=0
+DRY=0
+IF_GRUB=0
+
+say() { [ "$QUIET" = 1 ] || printf '%s\n' "$*"; }
+warn() { printf '%s: %s\n' "$PROG" "$*" >&2; }
+die() { printf '%s: error: %s\n' "$PROG" "$1" >&2; exit "${2:-1}"; }
+
+usage() {
+	cat <<EOF
+Usage: $PROG install [options]
+       $PROG uninstall [options]
+       $PROG status [options]
+       $PROG --version
+
+Installs the PinkStarOS GRUB theme "Sputnik" for GRUB 2.06 or newer.
+
+Options for install:
+  --variant auto|720p|1080p|1440p|2160p
+                      size of the theme (auto: from the connected screen)
+  --lang auto|de|en   language of the theme texts (auto: system locale)
+  --style auto|default|contrast
+                      contrast: black and white, no pink, thicker frames
+                      (auto: keep the installed style, else default)
+  --gfxmode WxH|auto  resolution GRUB should use (auto: keep the installed
+                      value, else the connected screen, else the variant)
+
+Settings not given keep their installed value on reinstall and package
+upgrades. SPUTNIK_REDETECT=1 picks variant and gfxmode from the screen
+again; SPUTNIK_NO_UPDATE=1 equals --no-update.
+
+Common options:
+  --root DIR          act on a system mounted at DIR (image builds, chroots)
+  --data DIR          theme build to install (default: next to this program
+                      or /usr/share/sputnik-bootmanager)
+  --no-update         do not run update-grub afterwards
+  --if-grub           do nothing (exit 0) if the system has no GRUB
+  --dry-run           show what would happen, change nothing
+  -q, --quiet         only print errors
+  -h, --help          show this help
+
+Exit codes: 0 ok, 1 error (nothing changed or rolled back), 2 usage error.
+EOF
+}
+
+# --- arguments ------------------------------------------------------------
+
+CMD=
+while [ $# -gt 0 ]; do
+	case $1 in
+	install|uninstall|status) [ -z "$CMD" ] || die "only one command allowed" 2; CMD=$1 ;;
+	--variant) [ $# -ge 2 ] || die "--variant needs a value" 2; VARIANT=$2; shift ;;
+	--variant=*) VARIANT=${1#*=} ;;
+	--lang) [ $# -ge 2 ] || die "--lang needs a value" 2; LANG_CHOICE=$2; shift ;;
+	--lang=*) LANG_CHOICE=${1#*=} ;;
+	--style) [ $# -ge 2 ] || die "--style needs a value" 2; STYLE=$2; shift ;;
+	--style=*) STYLE=${1#*=} ;;
+	--gfxmode) [ $# -ge 2 ] || die "--gfxmode needs a value" 2; GFXMODE=$2; shift ;;
+	--gfxmode=*) GFXMODE=${1#*=} ;;
+	--root) [ $# -ge 2 ] || die "--root needs a value" 2; ROOT=$2; shift ;;
+	--root=*) ROOT=${1#*=} ;;
+	--data) [ $# -ge 2 ] || die "--data needs a value" 2; DATA=$2; shift ;;
+	--data=*) DATA=${1#*=} ;;
+	--no-update) UPDATE=0 ;;
+	--if-grub) IF_GRUB=1 ;;
+	--dry-run) DRY=1 ;;
+	-q|--quiet) QUIET=1 ;;
+	-h|--help) usage; exit 0 ;;
+	--version) printf '%s %s\n' "$PROG" "$VERSION"; exit 0 ;;
+	*) usage >&2; die "unknown argument: $1" 2 ;;
+	esac
+	shift
+done
+[ -n "$CMD" ] || { usage >&2; exit 2; }
+[ -z "${SPUTNIK_NO_UPDATE:-}" ] || UPDATE=0
+
+case $VARIANT in auto|720p|1080p|1440p|2160p) ;; *) die "unknown variant: $VARIANT" 2 ;; esac
+case $LANG_CHOICE in auto|de|en) ;; *) die "unknown language: $LANG_CHOICE" 2 ;; esac
+case $STYLE in auto|default|contrast) ;; *) die "unknown style: $STYLE" 2 ;; esac
+case $GFXMODE in
+auto) ;;
+*x*)
+	w=${GFXMODE%%x*}; h=${GFXMODE#*x}
+	case $w$h in *[!0-9]*|'') die "bad --gfxmode: $GFXMODE (use WIDTHxHEIGHT)" 2 ;; esac
+	[ "${#w}" -le 5 ] && [ "${#h}" -le 5 ] && [ "$w" -ge 640 ] && [ "$h" -ge 480 ] \
+		|| die "bad --gfxmode: $GFXMODE" 2
+	;;
+*) die "bad --gfxmode: $GFXMODE (use WIDTHxHEIGHT or auto)" 2 ;;
+esac
+
+if [ -n "$ROOT" ]; then
+	case $ROOT in /*) ;; *) die "--root must be an absolute path" 2 ;; esac
+	[ -d "$ROOT" ] || die "--root $ROOT is not a directory" 2
+	ROOT=$(cd "$ROOT" && pwd -P)
+	[ "$ROOT" = / ] && ROOT=
+fi
+
+# --- paths ----------------------------------------------------------------
+
+grub_dir() {
+	for d in /boot/grub /boot/grub2; do
+		if [ -d "$ROOT$d" ]; then printf '%s\n' "$d"; return 0; fi
+	done
+	return 1
+}
+
+GRUB_DIR=$(grub_dir) || GRUB_DIR=
+CFG_DIR=/etc/default/grub.d
+CFG=$CFG_DIR/sputnik.cfg
+THEME_NAME=sputnik
+
+find_data() {
+	if [ -n "$DATA" ]; then printf '%s\n' "$DATA"; return; fi
+	self_dir=$(cd "$(dirname "$0")" && pwd -P)
+	for d in "$self_dir/dist/sputnik" "$self_dir/sputnik" "$self_dir/../share/sputnik-bootmanager" /usr/share/sputnik-bootmanager; do
+		if [ -f "$d/SHA256SUMS" ] && [ -f "$d/variants" ]; then
+			(cd "$d" && pwd -P)
+			return
+		fi
+	done
+	return 1
+}
+
+# --- detection ------------------------------------------------------------
+
+# Preferred mode of the screen GRUB will most likely use: the internal panel
+# if there is one, else the first connected output. Prints WxH or nothing.
+detect_mode() {
+	[ -z "$ROOT" ] || return 0
+	best=
+	for st in /sys/class/drm/card*-*/status; do
+		[ -r "$st" ] || continue
+		[ "$(cat "$st" 2>/dev/null)" = connected ] || continue
+		dir=${st%/status}
+		mode=$(head -n 1 "$dir/modes" 2>/dev/null || true)
+		case $mode in [0-9]*x[0-9]*) ;; *) continue ;; esac
+		mode=${mode%%[!0-9x]*}
+		case $dir in
+		*-eDP-*|*-LVDS-*|*-DSI-*) printf '%s\n' "$mode"; return 0 ;;
+		esac
+		[ -n "$best" ] || best=$mode
+	done
+	[ -z "$best" ] || printf '%s\n' "$best"
+}
+
+pick_variant() { # $1 = screen height, reads $DATA_DIR/variants
+	pick=
+	while read -r name _w _h min; do
+		case $name in ''|\#*) continue ;; esac
+		if [ "$1" -ge "$min" ]; then pick=$name; fi
+	done <"$DATA_DIR/variants"
+	printf '%s\n' "${pick:-1080p}"
+}
+
+variant_mode() { # $1 = variant name
+	while read -r name w h _min; do
+		if [ "$name" = "$1" ]; then printf '%sx%s\n' "$w" "$h"; return 0; fi
+	done <"$DATA_DIR/variants"
+	return 1
+}
+
+detect_lang() {
+	l=
+	if [ -r "$ROOT/etc/default/locale" ]; then
+		l=$(sed -n 's/^[[:space:]]*LANG=["'\'']\{0,1\}\([A-Za-z_]*\).*/\1/p' "$ROOT/etc/default/locale" | tail -n 1)
+	fi
+	if [ -z "$l" ] && [ -z "$ROOT" ]; then l=${LC_ALL:-${LANG:-}}; fi
+	case $l in de*) echo de ;; *) echo en ;; esac
+}
+
+update_cmd() {
+	if [ -n "$ROOT" ]; then
+		if [ -x "$ROOT/usr/sbin/update-grub" ]; then echo chroot-update-grub; return; fi
+		return 1
+	fi
+	for c in update-grub update-grub2; do
+		if command -v "$c" >/dev/null 2>&1; then echo "$c"; return; fi
+	done
+	if command -v grub-mkconfig >/dev/null 2>&1 && [ -n "$GRUB_DIR" ]; then echo grub-mkconfig; return; fi
+	if command -v grub2-mkconfig >/dev/null 2>&1 && [ -n "$GRUB_DIR" ]; then echo grub2-mkconfig; return; fi
+	return 1
+}
+
+run_update() {
+	c=$(update_cmd) || { warn "no update-grub found; run it yourself to apply the change"; return 0; }
+	say "Running $c ..."
+	case $c in
+	chroot-update-grub) chroot "$ROOT" /usr/sbin/update-grub ;;
+	grub-mkconfig) grub-mkconfig -o "$GRUB_DIR/grub.cfg" ;;
+	grub2-mkconfig) grub2-mkconfig -o "$GRUB_DIR/grub.cfg" ;;
+	*) "$c" ;;
+	esac
+}
+
+# grub-mkconfig on Debian and Ubuntu sources /etc/default/grub.d/*.cfg.
+supports_grub_d() {
+	for f in "$ROOT/usr/sbin/grub-mkconfig" "$ROOT/usr/sbin/grub2-mkconfig" "$ROOT/usr/bin/grub-mkconfig"; do
+		if [ -r "$f" ] && grep -q 'default/grub\.d' "$f" 2>/dev/null; then return 0; fi
+	done
+	return 1
+}
+
+# --- integrity ------------------------------------------------------------
+
+verify_tree() { # $1 = directory with SHA256SUMS, $2 = optional path prefix filter
+	command -v sha256sum >/dev/null 2>&1 || die "sha256sum not found (coreutils)"
+	if [ -n "${2:-}" ]; then
+		(cd "$1" && grep "  $2/" SHA256SUMS | sha256sum --quiet --strict -c - >&2) \
+			|| die "theme files in $1 are damaged (checksum mismatch)"
+	else
+		(cd "$1" && sha256sum --quiet --strict -c SHA256SUMS >&2) \
+			|| die "theme files in $1 are damaged (checksum mismatch)"
+	fi
+}
+
+# --- state ----------------------------------------------------------------
+
+cfg_value() { # $1 = key in the header of sputnik.cfg
+	[ -r "$ROOT$CFG" ] || return 0
+	sed -n "s/^# sputnik-$1: \([A-Za-z0-9x._-]*\)\$/\1/p" "$ROOT$CFG" | head -n 1
+}
+
+status() {
+	if [ ! -e "$ROOT$CFG" ]; then
+		echo "Sputnik GRUB theme: not installed"
+		return 0
+	fi
+	echo "Sputnik GRUB theme: installed"
+	echo "  version:  $(cfg_value version)"
+	echo "  variant:  $(cfg_value variant)"
+	echo "  language: $(cfg_value lang)"
+	echo "  style:    $(cfg_value style)"
+	echo "  gfxmode:  $(cfg_value gfxmode)"
+	echo "  config:   $CFG"
+	if [ -n "$GRUB_DIR" ] && [ -d "$ROOT$GRUB_DIR/themes/$THEME_NAME" ]; then
+		echo "  theme:    $GRUB_DIR/themes/$THEME_NAME"
+	else
+		echo "  theme:    MISSING (GRUB falls back to its text menu)"
+	fi
+	if [ -r "$ROOT/etc/default/grub" ] && grep -Eq '^[[:space:]]*GRUB_TERMINAL(_OUTPUT)?=["'\'']?console' "$ROOT/etc/default/grub"; then
+		echo "  note:     GRUB_TERMINAL=console in /etc/default/grub; the theme is not shown"
+	fi
+}
+
+# --- install --------------------------------------------------------------
+
+write_cfg() { # $1 = target file
+	theme_file=$GRUB_DIR/themes/$THEME_NAME/$THEME_TXT
+	cat >"$1" <<EOF
+# Sputnik GRUB theme for PinkStarOS. Written by $PROG; changes are
+# overwritten. Use "$PROG install --help" to change the settings, or
+# "$PROG uninstall" to remove the theme.
+# sputnik-version: $VERSION
+# sputnik-variant: $SEL_VARIANT
+# sputnik-lang: $SEL_LANG
+# sputnik-style: $STYLE
+# sputnik-gfxmode: $SEL_GFXMODE
+#
+# Only active while the theme is in place: if it is missing, GRUB keeps
+# its normal text menu.
+if [ -r "$theme_file" ]; then
+	GRUB_THEME="$theme_file"
+	GRUB_GFXMODE="$GFXMODE_LINE"
+	if [ "\${GRUB_TERMINAL_OUTPUT:-}" = "" ] || [ "\${GRUB_TERMINAL_OUTPUT:-}" = "gfxterm" ]; then
+		GRUB_TERMINAL_OUTPUT=gfxterm
+	fi
+fi
+EOF
+}
+
+restore() {
+	set +e
+	if [ -n "${OLD_THEME:-}" ] && [ -d "$OLD_THEME" ]; then
+		rm -rf "$THEME_DST"
+		mv "$OLD_THEME" "$THEME_DST"
+	elif [ "${NEW_THEME_IN_PLACE:-0}" = 1 ]; then
+		rm -rf "$THEME_DST"
+	fi
+	if [ -n "${OLD_CFG:-}" ] && [ -f "$OLD_CFG" ]; then
+		mv "$OLD_CFG" "$ROOT$CFG"
+	elif [ "${NEW_CFG_IN_PLACE:-0}" = 1 ]; then
+		rm -f "$ROOT$CFG"
+	fi
+	set -e
+}
+
+cleanup() {
+	[ -z "${STAGE:-}" ] || rm -rf "$STAGE"
+	[ -z "${CFG_TMP:-}" ] || rm -f "$CFG_TMP"
+}
+
+install_theme() {
+	if [ -z "$GRUB_DIR" ]; then
+		[ "$IF_GRUB" = 1 ] && { say "No GRUB directory found; nothing to do."; exit 0; }
+		die "no /boot/grub or /boot/grub2 found; is GRUB installed?"
+	fi
+	DATA_DIR=$(find_data) || die "theme build not found; run tools/build.py or pass --data"
+	supports_grub_d || die "this GRUB does not read /etc/default/grub.d (needs Debian or Ubuntu grub-mkconfig); set GRUB_THEME by hand, see README"
+
+	# Keep earlier choices on reinstall and upgrade unless overridden.
+	[ "$VARIANT" != auto ] || { v=$(cfg_value variant); [ -z "$v" ] || [ -n "${SPUTNIK_REDETECT:-}" ] || VARIANT=$v; }
+	[ "$LANG_CHOICE" != auto ] || { v=$(cfg_value lang); [ -z "$v" ] || LANG_CHOICE=$v; }
+	[ "$STYLE" != auto ] || { v=$(cfg_value style); STYLE=${v:-default}; }
+	case $STYLE in default|contrast) ;; *) die "bad style in configuration: $STYLE" ;; esac
+
+	screen=$(detect_mode || true)
+	if [ "$VARIANT" = auto ]; then
+		if [ -n "$screen" ]; then SEL_VARIANT=$(pick_variant "${screen#*x}"); else SEL_VARIANT=1080p; fi
+	else
+		SEL_VARIANT=$VARIANT
+	fi
+	case $SEL_VARIANT in 720p|1080p|1440p|2160p) ;; *) die "bad variant in configuration: $SEL_VARIANT" ;; esac
+	if [ "$LANG_CHOICE" = auto ]; then SEL_LANG=$(detect_lang); else SEL_LANG=$LANG_CHOICE; fi
+	case $SEL_LANG in de|en) ;; *) die "bad language in configuration: $SEL_LANG" ;; esac
+
+	if [ "$GFXMODE" = auto ]; then
+		old=$(cfg_value gfxmode)
+		[ -z "${SPUTNIK_REDETECT:-}" ] || old=
+		case $old in [0-9]*x[0-9]*) ;; *) old= ;; esac
+		if [ -n "$old" ]; then SEL_GFXMODE=$old
+		elif [ -n "$screen" ]; then SEL_GFXMODE=$screen
+		else SEL_GFXMODE=$(variant_mode "$SEL_VARIANT")
+		fi
+	else
+		SEL_GFXMODE=$GFXMODE
+	fi
+	GFXMODE_LINE="$SEL_GFXMODE,auto"
+
+	SRC=$SEL_VARIANT
+	[ "$STYLE" = contrast ] && SRC=$SEL_VARIANT-contrast
+	THEME_TXT=theme-$SEL_LANG.txt
+	[ -f "$DATA_DIR/$SRC/$THEME_TXT" ] || die "$THEME_TXT missing in $DATA_DIR/$SRC"
+
+	THEME_DST=$ROOT$GRUB_DIR/themes/$THEME_NAME
+	say "Sputnik $VERSION: variant $SEL_VARIANT, language $SEL_LANG, style $STYLE, gfxmode $SEL_GFXMODE"
+	say "  theme  -> $GRUB_DIR/themes/$THEME_NAME"
+	say "  config -> $CFG"
+	if [ "$DRY" = 1 ]; then say "Dry run: nothing changed."; return 0; fi
+
+	verify_tree "$DATA_DIR" "$SRC"
+
+	mkdir -p "$ROOT$GRUB_DIR/themes" "$ROOT$CFG_DIR"
+	trap cleanup EXIT
+	trap 'cleanup; exit 130' INT TERM HUP
+	STAGE=$(mktemp -d "$ROOT$GRUB_DIR/themes/.sputnik-new.XXXXXX")
+	cp -R "$DATA_DIR/$SRC/." "$STAGE/"
+	cp "$DATA_DIR/MOL1.0.txt" "$STAGE/MOL1.0.txt"
+	(cd "$DATA_DIR" && grep "  $SRC/" SHA256SUMS | sed "s|  $SRC/|  |") >"$STAGE/SHA256SUMS"
+	(cd "$STAGE" && sha256sum --quiet --strict -c SHA256SUMS >&2) || die "copy to $GRUB_DIR/themes failed verification (disk full?)"
+	chmod -R u=rwX,go=rX "$STAGE"
+	CFG_TMP=$(mktemp "$ROOT$CFG_DIR/.sputnik.cfg.XXXXXX")
+	write_cfg "$CFG_TMP"
+	chmod 644 "$CFG_TMP"
+
+	OLD_THEME=
+	OLD_CFG=
+	if [ -e "$THEME_DST" ]; then
+		OLD_THEME=$(mktemp -d "$ROOT$GRUB_DIR/themes/.sputnik-old.XXXXXX")
+		rmdir "$OLD_THEME"
+		mv "$THEME_DST" "$OLD_THEME"
+	fi
+	mv "$STAGE" "$THEME_DST"; STAGE=; NEW_THEME_IN_PLACE=1
+	if [ -e "$ROOT$CFG" ]; then
+		OLD_CFG=$ROOT$CFG.sputnik-old
+		cp -p "$ROOT$CFG" "$OLD_CFG"
+	fi
+	mv "$CFG_TMP" "$ROOT$CFG"; CFG_TMP=; NEW_CFG_IN_PLACE=1
+	sync 2>/dev/null || true
+
+	if [ "$UPDATE" = 1 ]; then
+		if ! run_update; then
+			warn "update-grub failed; restoring the previous state"
+			restore
+			run_update >/dev/null 2>&1 || warn "update-grub failed again; check /etc/default/grub"
+			exit 1
+		fi
+	fi
+	[ -z "$OLD_THEME" ] || rm -rf "$OLD_THEME"
+	[ -z "$OLD_CFG" ] || rm -f "$OLD_CFG"
+	if [ -r "$ROOT/etc/default/grub" ] && grep -Eq '^[[:space:]]*GRUB_TERMINAL(_OUTPUT)?=["'\'']?console' "$ROOT/etc/default/grub"; then
+		warn "GRUB_TERMINAL=console is set in /etc/default/grub; GRUB will keep its text menu until you remove it"
+	fi
+	say "Done."
+	[ "$UPDATE" = 1 ] || say "Run update-grub to apply."
+}
+
+uninstall_theme() {
+	removed=0
+	if [ "$DRY" = 1 ]; then say "Dry run: would remove $CFG and the sputnik theme directory."; return 0; fi
+	if [ -e "$ROOT$CFG" ]; then rm -f "$ROOT$CFG"; removed=1; fi
+	if [ -n "$GRUB_DIR" ]; then
+		for d in "$ROOT$GRUB_DIR/themes/$THEME_NAME" "$ROOT$GRUB_DIR"/themes/.sputnik-new.* "$ROOT$GRUB_DIR"/themes/.sputnik-old.*; do
+			if [ -e "$d" ]; then rm -rf "$d"; removed=1; fi
+		done
+	fi
+	if [ "$removed" = 0 ]; then say "Sputnik GRUB theme is not installed."; return 0; fi
+	if [ "$UPDATE" = 1 ] && [ -n "$GRUB_DIR" ]; then
+		run_update || { warn "update-grub failed; run it yourself"; exit 1; }
+	fi
+	say "Sputnik GRUB theme removed."
+}
+
+if [ "$CMD" != status ] && [ "$DRY" = 0 ] && [ -z "$ROOT" ] && [ "$(id -u)" != 0 ]; then
+	die "must be run as root (try: sudo $PROG $CMD)"
+fi
+
+case $CMD in
+install) install_theme ;;
+uninstall) uninstall_theme ;;
+status) status ;;
+esac

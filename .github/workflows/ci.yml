@@ -1,0 +1,47 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends grub-common grub-pc-bin xorriso mtools qemu-system-x86 shellcheck
+      - name: Build theme
+        run: python3 tools/build.py
+      - name: Check theme
+        run: python3 tools/check.py
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests
+      - name: Shellcheck
+        run: shellcheck -s sh -e SC2016 sputnik-grub-theme tests/installer_test.sh tests/package_test.sh packaging/build-deb.sh packaging/build-tarball.sh packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm
+      - name: Installer tests
+        run: sh tests/installer_test.sh
+      - name: Boot in GRUB under QEMU
+        run: python3 tests/qemu_test.py
+      - name: Build packages
+        run: |
+          packaging/build-deb.sh
+          packaging/build-tarball.sh
+          sh tests/package_test.sh
+          dpkg-deb --info dist/packages/*.deb
+          dpkg-deb --contents dist/packages/*.deb | head -n 40
+      - name: Keep screenshots and packages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sputnik
+          path: |
+            dist/screenshots/
+            dist/packages/

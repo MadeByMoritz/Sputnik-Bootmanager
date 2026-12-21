@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+set -e
+
+case "$1" in
+configure)
+	# Activate the theme, keeping earlier choices on upgrade. A failure here
+	# must never break the package manager: the installer has already rolled
+	# back, and GRUB keeps its previous menu.
+	if ! /usr/sbin/sputnik-grub-theme install --if-grub --quiet; then
+		echo "pinkstaros-grub-theme: theme not activated; run 'sputnik-grub-theme install' to retry" >&2
+	fi
+	;;
+esac
+
+exit 0

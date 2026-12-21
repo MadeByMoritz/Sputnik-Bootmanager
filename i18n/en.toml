@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+#
+# Englischer Katalog. Wie in Orbit ist der deutsche Text der Schlüssel; ein
+# fehlender Eintrag lässt den Build scheitern (tools/check.py), damit nie ein
+# halb übersetztes Theme ausgeliefert wird. Platzhalter (%d) müssen in beiden
+# Sprachen genau einmal vorkommen.
+
+"Startauswahl" = "Boot menu"
+"Automatischer Start in %d s" = "Starting automatically in %d s"
+"↑ ↓ Auswählen   Enter Starten   E Bearbeiten   C Konsole   Esc Zurück" = "↑ ↓ Select   Enter Boot   E Edit   C Console   Esc Back"

@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+set -e
+
+case "$1" in
+purge)
+	# Leftovers if prerm could not run (for example a forced removal).
+	changed=
+	if [ -e /etc/default/grub.d/sputnik.cfg ]; then
+		rm -f /etc/default/grub.d/sputnik.cfg
+		changed=1
+	fi
+	for d in /boot/grub /boot/grub2; do
+		if [ -d "$d/themes/sputnik" ]; then
+			rm -rf "$d/themes/sputnik"
+			changed=1
+		fi
+	done
+	if [ -n "$changed" ] && command -v update-grub >/dev/null 2>&1; then
+		update-grub || true
+	fi
+	;;
+esac
+
+exit 0
