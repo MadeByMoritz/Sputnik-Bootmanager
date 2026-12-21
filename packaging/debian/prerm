@@ -4,6 +4,9 @@ set -e
 
 case "$1" in
 remove|deconfigure)
+	if [ -d /run/systemd/system ]; then
+		systemctl stop sputnik-grub-locale.path >/dev/null 2>&1 || :
+	fi
 	/usr/sbin/sputnik-grub-theme uninstall --quiet || \
 		echo "sputnik-grub: could not remove the theme cleanly; run update-grub" >&2
 	;;

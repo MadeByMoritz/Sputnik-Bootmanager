@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+# Started by sputnik-grub-locale.path. Runs update-grub only if the boot
+# menu or the splash still show the other language.
+[Unit]
+Description=Bring the Sputnik boot menu to the system language
+Documentation=https://github.com/MadeByMoritz/Sputnik-Bootmanager
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/sputnik-grub-theme refresh --quiet

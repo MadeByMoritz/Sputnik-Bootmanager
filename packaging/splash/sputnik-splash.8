@@ -1,5 +1,5 @@
 .\" SPDX-License-Identifier: LicenseRef-MOL-1.0
-.TH SPUTNIK-SPLASH 8 "2026-12-21" "Sputnik 1.1.1" "PinkStarOS"
+.TH SPUTNIK-SPLASH 8 "2026-12-21" "Sputnik 1.2.0" "PinkStarOS"
 .SH NAME
 sputnik-splash \- PinkStarOS boot and shutdown splash
 .SH SYNOPSIS
@@ -78,10 +78,26 @@ use the framebuffer device instead of KMS.
 .I /etc/default/grub.d/sputnik-splash.cfg
 adds
 .B splash
-to the normal boot entries.
+and
+.BI sputnik.lang= LANG
+to the normal boot entries. The language is decided at every
+.BR update-grub :
+the one fixed in the GRUB theme, else the system language, else English.
 .TP
 .I /etc/default/grub.d/sputnik.cfg
-language and style of the GRUB theme, used by the splash as well.
+style of the GRUB theme, and its language if fixed
+.RB ( de " or " en ;
+.B auto
+follows the system), used by the splash as well.
+.TP
+.IR /etc/default/locale ", " /etc/locale.conf
+the system language
+.RB ( LC_ALL ,
+.BR LC_MESSAGES ,
+.BR LANG ),
+as Orbit sets it. German for
+.BR de* ,
+English for everything else and when nothing is set.
 .TP
 .I /run/sputnik/
 state of the running splash;

@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.2.0 – 2026-12-21
+
+Sprache und ein ruhiger Splash.
+
+- **Bootmenü und Splash folgen der Systemsprache.** Bisher wurde die Sprache
+  einmal bei der Installation festgelegt und blieb dann so. Jetzt gilt bei
+  jedem `update-grub` die Sprache des Systems, wie Orbit sie unter
+  *Einstellungen → Sprache und Region* setzt (`LC_ALL`, `LC_MESSAGES`, `LANG`
+  aus `/etc/default/locale`, sonst `/etc/locale.conf`): Deutsch bei `de…`,
+  sonst Englisch. Ist keine Sprache gesetzt, ist alles Englisch. Die
+  Sprache des Aufrufers (`sudo` im deutschen Terminal) zählt nicht mehr.
+- Neu im Paket `sputnik-grub`: `sputnik-grub-locale.path` beobachtet die
+  Systemsprache und ruft `sputnik-grub-theme refresh` auf. Das baut das
+  Bootmenü nur neu, wenn es oder der Splash noch die andere Sprache zeigen;
+  `update-grub` läuft dabei in der Systemsprache, damit auch GRUBs eigene
+  Einträge passen.
+- `sputnik-grub-theme --lang auto|de|en`: `auto` (Standard) folgt dem
+  System, `de` und `en` stellen fest ein. Beim Update von 1.1 wird eine
+  Sprache, die zur Systemsprache passt, zu `auto`; eine abweichende war
+  gewählt und bleibt. `status` zeigt `auto (system: de)`.
+- Der Splash bekommt seine Sprache von `update-grub` als `sputnik.lang=` auf
+  der Kernel-Kommandozeile; ein Sprachwechsel braucht kein neues initramfs.
+- **Der Stern springt nicht mehr zurück.** Der Splash im laufenden System
+  startete seine Animation bei der Übergabe aus dem initramfs neu, der Stern
+  drehte sich dadurch zurück auf die Startposition. Jetzt steht die Startzeit
+  in `/run/sputnik/splash.state`, und die Animation läuft durchgehend weiter.
+  Auch beim Wechsel vom Firmware-Framebuffer zum Grafiktreiber (i915, amdgpu
+  …) erscheint nicht mehr kurz das erste Bild, sondern das aktuelle.
+- Das Zeitlimit von 120 s gilt jetzt für den ganzen Start, nicht je Prozess.
+
 ## 1.1.1 – 2026-12-21
 
 - Neue Paketnamen: `sputnik-grub` (vorher `pinkstaros-grub-theme`) und

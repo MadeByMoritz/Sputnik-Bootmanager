@@ -10,6 +10,11 @@ configure)
 	if ! /usr/sbin/sputnik-grub-theme install --if-grub --quiet; then
 		echo "sputnik-grub: theme not activated; run 'sputnik-grub-theme install' to retry" >&2
 	fi
+	# Follow later changes of the system language.
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload >/dev/null 2>&1 || :
+		systemctl start sputnik-grub-locale.path >/dev/null 2>&1 || :
+	fi
 	;;
 esac
 

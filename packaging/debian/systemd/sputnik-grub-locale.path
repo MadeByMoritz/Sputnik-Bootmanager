@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+# Enabled statically by the package (.wants link in /usr/lib/systemd).
+# Orbit's Settings → Language and region (or localectl, update-locale)
+# rewrite these files; the boot menu and the splash then follow.
+[Unit]
+Description=Watch the system language for the Sputnik boot menu
+Documentation=https://github.com/MadeByMoritz/Sputnik-Bootmanager
+
+[Path]
+PathChanged=/etc/default/locale
+PathChanged=/etc/locale.conf
+Unit=sputnik-grub-locale.service
+
+[Install]
+WantedBy=paths.target

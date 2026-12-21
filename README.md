@@ -91,12 +91,14 @@ neu gestartet …“. Kein Ladebalken, keine erfundenen Fortschrittsangaben.
   für die normalen Einträge, nicht für den Wiederherstellungsmodus), nie mit
   `nosplash` oder `sputnik.splash=0`, nie im Single-User-Modus und nie, wenn
   Plymouth installiert ist.
-- **Sprache und Stil** wie im GRUB-Theme (`/etc/default/grub.d/sputnik.cfg`),
-  sonst aus `/etc/default/locale`; auf der Kernel-Kommandozeile mit
-  `sputnik.lang=de|en` und `sputnik.style=default|contrast` umstellbar.
+- **Sprache und Stil** wie im GRUB-Theme: Die Sprache folgt dem System
+  (siehe unten), Englisch, wenn es keine nennt. `update-grub` schreibt sie als
+  `sputnik.lang=` auf die Kernel-Kommandozeile, ein neues initramfs braucht es
+  dafür nicht. Von Hand mit `sputnik.lang=de|en` und
+  `sputnik.style=default|contrast` auf der Kernel-Kommandozeile umstellbar.
 
 ```bash
-sudo apt install ./sputnik-splash_1.1.1_amd64.deb
+sudo apt install ./sputnik-splash_1.2.0_amd64.deb
 ```
 
 Das Paket baut das initramfs neu und ruft `update-grub` auf. `apt remove`
@@ -124,20 +126,28 @@ Das Paket `sputnik-grub` von der
 [Release-Seite](../../releases/latest) installieren:
 
 ```bash
-sudo apt install ./sputnik-grub_1.1.1_all.deb
+sudo apt install ./sputnik-grub_1.2.0_all.deb
 ```
 
 Es aktiviert das Theme sofort für den angeschlossenen Bildschirm und die
-Systemsprache und ruft `update-grub` auf. Bei Updates bleiben die eigenen
+Systemsprache und ruft `update-grub` auf.
+
+**Sprache:** Bootmenü und Splash sprechen die Sprache des Systems, so wie
+Orbit sie unter *Einstellungen → Sprache und Region* setzt (`LC_ALL`,
+`LC_MESSAGES`, `LANG` in `/etc/default/locale`). Deutsch bei `de…`, sonst
+Englisch, auch wenn gar keine Sprache gesetzt ist. Ändert sich die
+Systemsprache, baut `sputnik-grub-locale.path` das Bootmenü neu; ab dem
+nächsten Start stimmt es. Mit `--lang de` oder `--lang en` lässt sich eine
+Sprache fest einstellen, `--lang auto` folgt wieder dem System. Bei Updates bleiben die eigenen
 Einstellungen erhalten. `apt remove` nimmt das Theme wieder heraus.
 
 ### Ohne Paket
 
-Das Archiv `sputnik-bootmanager-1.1.1.tar.gz` von der Release-Seite enthält
+Das Archiv `sputnik-bootmanager-1.2.0.tar.gz` von der Release-Seite enthält
 das GRUB-Theme fertig gebaut:
 
 ```bash
-tar xf sputnik-bootmanager-1.1.1.tar.gz && cd sputnik-bootmanager-1.1.1 && sudo ./sputnik-grub-theme install
+tar xf sputnik-bootmanager-1.2.0.tar.gz && cd sputnik-bootmanager-1.2.0 && sudo ./sputnik-grub-theme install
 ```
 
 Aus einem Git-Checkout vorher einmal `python3 tools/build.py` ausführen
@@ -152,7 +162,7 @@ sudo sputnik-grub-theme install --variant 1440p --lang en --style contrast
 | Option | Werte | Standard |
 |---|---|---|
 | `--variant` | `720p`, `1080p`, `1440p`, `2160p` | passend zum Bildschirm, sonst `1080p` |
-| `--lang` | `de`, `en` | Systemsprache aus `/etc/default/locale` |
+| `--lang` | `auto`, `de`, `en` | `auto`: folgt dem System, sonst Englisch |
 | `--style` | `default`, `contrast` | `default` |
 | `--gfxmode` | `BREITExHÖHE` | Auflösung des Bildschirms |
 | `--root DIR` | Zielsystem für Image-Builds und Chroots | `/` |
@@ -178,6 +188,7 @@ sputnik-grub-theme install --root /pfad/zum/chroot --no-update --variant 1080p -
 |---|---|
 | `/boot/grub/themes/sputnik/` | das Theme: Bilder, `.pf2`-Schriften, `theme-de.txt`, `theme-en.txt`, `SHA256SUMS`, Lizenz |
 | `/etc/default/grub.d/sputnik.cfg` | setzt `GRUB_THEME`, `GRUB_GFXMODE` und `GRUB_TERMINAL_OUTPUT=gfxterm` |
+| `/usr/lib/systemd/system/sputnik-grub-locale.{path,service}` | baut das Bootmenü neu, wenn sich die Systemsprache ändert (nur beim Paket) |
 | `/usr/share/sputnik-bootmanager/` | alle Varianten (nur beim Paket) |
 | `/usr/sbin/sputnik-grub-theme` | der Installer (nur beim Paket) |
 | `/usr/sbin/sputnik-splash` | der Bootsplash (Paket `sputnik-splash`) |

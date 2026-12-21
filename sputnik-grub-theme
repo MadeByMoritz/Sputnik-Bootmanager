@@ -16,13 +16,13 @@
 set -eu
 umask 022
 
-VERSION=1.1.1
+VERSION=1.2.0
 PROG=sputnik-grub-theme
 
 ROOT=
 DATA=
 VARIANT=auto
-LANG_CHOICE=auto
+LANG_CHOICE=
 STYLE=auto
 GFXMODE=auto
 UPDATE=1
@@ -38,6 +38,7 @@ usage() {
 	cat <<EOF
 Usage: $PROG install [options]
        $PROG uninstall [options]
+       $PROG refresh [options]
        $PROG status [options]
        $PROG --version
 
@@ -46,7 +47,10 @@ Installs the PinkStarOS GRUB theme "Sputnik" for GRUB 2.06 or newer.
 Options for install:
   --variant auto|720p|1080p|1440p|2160p
                       size of the theme (auto: from the connected screen)
-  --lang auto|de|en   language of the theme texts (auto: system locale)
+  --lang auto|de|en   language of the theme texts. auto follows the
+                      system language (LC_ALL, LC_MESSAGES, LANG in
+                      /etc/default/locale, as Orbit sets it) at every
+                      update-grub, English if the system names none
   --style auto|default|contrast
                       contrast: black and white, no pink, thicker frames
                       (auto: keep the installed style, else default)
@@ -54,8 +58,12 @@ Options for install:
                       value, else the connected screen, else the variant)
 
 Settings not given keep their installed value on reinstall and package
-upgrades. SPUTNIK_REDETECT=1 picks variant and gfxmode from the screen
-again; SPUTNIK_NO_UPDATE=1 equals --no-update.
+upgrades (the language starts as auto). SPUTNIK_REDETECT=1 picks variant
+and gfxmode from the screen again; SPUTNIK_NO_UPDATE=1 equals --no-update.
+
+refresh runs update-grub if the boot menu or the splash still show another
+language than the system's (sputnik-grub-locale.path calls it when the
+system language changes).
 
 Common options:
   --root DIR          act on a system mounted at DIR (image builds, chroots)
@@ -76,7 +84,7 @@ EOF
 CMD=
 while [ $# -gt 0 ]; do
 	case $1 in
-	install|uninstall|status) [ -z "$CMD" ] || die "only one command allowed" 2; CMD=$1 ;;
+	install|uninstall|refresh|status) [ -z "$CMD" ] || die "only one command allowed" 2; CMD=$1 ;;
 	--variant) [ $# -ge 2 ] || die "--variant needs a value" 2; VARIANT=$2; shift ;;
 	--variant=*) VARIANT=${1#*=} ;;
 	--lang) [ $# -ge 2 ] || die "--lang needs a value" 2; LANG_CHOICE=$2; shift ;;
@@ -103,7 +111,7 @@ done
 [ -z "${SPUTNIK_NO_UPDATE:-}" ] || UPDATE=0
 
 case $VARIANT in auto|720p|1080p|1440p|2160p) ;; *) die "unknown variant: $VARIANT" 2 ;; esac
-case $LANG_CHOICE in auto|de|en) ;; *) die "unknown language: $LANG_CHOICE" 2 ;; esac
+case $LANG_CHOICE in ''|auto|de|en) ;; *) die "unknown language: $LANG_CHOICE" 2 ;; esac
 case $STYLE in auto|default|contrast) ;; *) die "unknown style: $STYLE" 2 ;; esac
 case $GFXMODE in
 auto) ;;
@@ -187,13 +195,39 @@ variant_mode() { # $1 = variant name
 	return 1
 }
 
+# The system language, de or en. The same rule is written into sputnik.cfg
+# (for update-grub) and used by the splash's GRUB snippet and sputnik-splash:
+# LC_ALL, then LC_MESSAGES, then LANG from /etc/default/locale, else
+# /etc/locale.conf; German for de*, English for everything else and when
+# nothing is set. The environment of the caller does not count.
+LANG_RULE='for sputnik_f in "$sputnik_root/etc/default/locale" "$sputnik_root/etc/locale.conf"; do
+	[ -r "$sputnik_f" ] || continue
+	for sputnik_k in LC_ALL LC_MESSAGES LANG; do
+		sputnik_v=$(sed -n "s/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}$sputnik_k=[\"'"'"']\{0,1\}\([A-Za-z]*\).*/\2/p" "$sputnik_f" | tail -n 1)
+		[ -n "$sputnik_v" ] || continue
+		case $sputnik_v in de|DE|De) sputnik_lang=de ;; *) sputnik_lang=en ;; esac
+		break 2
+	done
+done'
+
 detect_lang() {
-	l=
-	if [ -r "$ROOT/etc/default/locale" ]; then
-		l=$(sed -n 's/^[[:space:]]*LANG=["'\'']\{0,1\}\([A-Za-z_]*\).*/\1/p' "$ROOT/etc/default/locale" | tail -n 1)
-	fi
-	if [ -z "$l" ] && [ -z "$ROOT" ]; then l=${LC_ALL:-${LANG:-}}; fi
-	case $l in de*) echo de ;; *) echo en ;; esac
+	sputnik_root=$ROOT
+	sputnik_lang=en
+	eval "$LANG_RULE"
+	printf '%s\n' "$sputnik_lang"
+}
+
+# Locale variables of the system, for update-grub: grub-mkconfig takes the
+# menu's language (and GRUB's own) from its environment.
+system_locale_env() {
+	for f in "$ROOT/etc/default/locale" "$ROOT/etc/locale.conf"; do
+		[ -r "$f" ] || continue
+		for k in LANG LC_MESSAGES; do
+			v=$(sed -n "s/^[[:space:]]*$k=[\"']\{0,1\}\([A-Za-z0-9_.@-]*\).*/\1/p" "$f" | tail -n 1)
+			[ -z "$v" ] || printf '%s=%s\n' "$k" "$v"
+		done
+		return 0
+	done
 }
 
 update_cmd() {
@@ -212,11 +246,14 @@ update_cmd() {
 run_update() {
 	c=$(update_cmd) || { warn "no update-grub found; run it yourself to apply the change"; return 0; }
 	say "Running $c ..."
+	# The menu speaks the system's language, not the caller's.
+	set -- env -u LANGUAGE -u LC_ALL -u LC_MESSAGES LANG=C.UTF-8
+	for kv in $(system_locale_env); do set -- "$@" "$kv"; done
 	case $c in
-	chroot-update-grub) chroot "$ROOT" /usr/sbin/update-grub ;;
-	grub-mkconfig) grub-mkconfig -o "$GRUB_DIR/grub.cfg" ;;
-	grub2-mkconfig) grub2-mkconfig -o "$GRUB_DIR/grub.cfg" ;;
-	*) "$c" ;;
+	chroot-update-grub) "$@" chroot "$ROOT" /usr/sbin/update-grub ;;
+	grub-mkconfig) "$@" grub-mkconfig -o "$GRUB_DIR/grub.cfg" ;;
+	grub2-mkconfig) "$@" grub2-mkconfig -o "$GRUB_DIR/grub.cfg" ;;
+	*) "$@" "$c" ;;
 	esac
 }
 
@@ -256,7 +293,9 @@ status() {
 	echo "Sputnik GRUB theme: installed"
 	echo "  version:  $(cfg_value version)"
 	echo "  variant:  $(cfg_value variant)"
-	echo "  language: $(cfg_value lang)"
+	l=$(cfg_value lang)
+	if [ "$l" = auto ]; then l="auto (system: $(detect_lang))"; fi
+	echo "  language: $l"
 	echo "  style:    $(cfg_value style)"
 	echo "  gfxmode:  $(cfg_value gfxmode)"
 	echo "  config:   $CFG"
@@ -273,7 +312,7 @@ status() {
 # --- install --------------------------------------------------------------
 
 write_cfg() { # $1 = target file
-	theme_file=$GRUB_DIR/themes/$THEME_NAME/$THEME_TXT
+	theme_dir=$GRUB_DIR/themes/$THEME_NAME
 	cat >"$1" <<EOF
 # Sputnik GRUB theme for PinkStarOS. Written by $PROG; changes are
 # overwritten. Use "$PROG install --help" to change the settings, or
@@ -284,15 +323,29 @@ write_cfg() { # $1 = target file
 # sputnik-style: $STYLE
 # sputnik-gfxmode: $SEL_GFXMODE
 #
+EOF
+	if [ "$SEL_LANG" = auto ]; then
+		cat >>"$1" <<EOF
+# Language: the system's at every update-grub (as Orbit sets it), English
+# if it names none.
+sputnik_root=
+sputnik_lang=en
+$LANG_RULE
+EOF
+	else
+		printf 'sputnik_lang=%s\n' "$SEL_LANG" >>"$1"
+	fi
+	cat >>"$1" <<EOF
 # Only active while the theme is in place: if it is missing, GRUB keeps
 # its normal text menu.
-if [ -r "$theme_file" ]; then
-	GRUB_THEME="$theme_file"
+if [ -r "$theme_dir/theme-\$sputnik_lang.txt" ]; then
+	GRUB_THEME="$theme_dir/theme-\$sputnik_lang.txt"
 	GRUB_GFXMODE="$GFXMODE_LINE"
 	if [ "\${GRUB_TERMINAL_OUTPUT:-}" = "" ] || [ "\${GRUB_TERMINAL_OUTPUT:-}" = "gfxterm" ]; then
 		GRUB_TERMINAL_OUTPUT=gfxterm
 	fi
 fi
+unset sputnik_root sputnik_lang sputnik_f sputnik_k sputnik_v
 EOF
 }
 
@@ -327,7 +380,17 @@ install_theme() {
 
 	# Keep earlier choices on reinstall and upgrade unless overridden.
 	[ "$VARIANT" != auto ] || { v=$(cfg_value variant); [ -z "$v" ] || [ -n "${SPUTNIK_REDETECT:-}" ] || VARIANT=$v; }
-	[ "$LANG_CHOICE" != auto ] || { v=$(cfg_value lang); [ -z "$v" ] || LANG_CHOICE=$v; }
+	if [ -z "$LANG_CHOICE" ]; then
+		v=$(cfg_value lang)
+		case $(cfg_value version) in
+		1.0.*|1.1.*)
+			# Before 1.2 the language was fixed at installation: what
+			# matched the system then was detected, not chosen. It follows
+			# the system from now on; a different language was a choice.
+			[ "$v" != "$(detect_lang)" ] || v=auto ;;
+		esac
+		case $v in de|en) LANG_CHOICE=$v ;; *) LANG_CHOICE=auto ;; esac
+	fi
 	[ "$STYLE" != auto ] || { v=$(cfg_value style); STYLE=${v:-default}; }
 	case $STYLE in default|contrast) ;; *) die "bad style in configuration: $STYLE" ;; esac
 
@@ -338,8 +401,8 @@ install_theme() {
 		SEL_VARIANT=$VARIANT
 	fi
 	case $SEL_VARIANT in 720p|1080p|1440p|2160p) ;; *) die "bad variant in configuration: $SEL_VARIANT" ;; esac
-	if [ "$LANG_CHOICE" = auto ]; then SEL_LANG=$(detect_lang); else SEL_LANG=$LANG_CHOICE; fi
-	case $SEL_LANG in de|en) ;; *) die "bad language in configuration: $SEL_LANG" ;; esac
+	SEL_LANG=$LANG_CHOICE
+	case $SEL_LANG in auto|de|en) ;; *) die "bad language in configuration: $SEL_LANG" ;; esac
 
 	if [ "$GFXMODE" = auto ]; then
 		old=$(cfg_value gfxmode)
@@ -360,11 +423,14 @@ install_theme() {
 
 	SRC=$SEL_VARIANT
 	[ "$STYLE" = contrast ] && SRC=$SEL_VARIANT-contrast
-	THEME_TXT=theme-$SEL_LANG.txt
-	[ -f "$DATA_DIR/$SRC/$THEME_TXT" ] || die "$THEME_TXT missing in $DATA_DIR/$SRC"
+	for l in de en; do
+		[ -f "$DATA_DIR/$SRC/theme-$l.txt" ] || die "theme-$l.txt missing in $DATA_DIR/$SRC"
+	done
 
 	THEME_DST=$ROOT$GRUB_DIR/themes/$THEME_NAME
-	say "Sputnik $VERSION: variant $SEL_VARIANT, language $SEL_LANG, style $STYLE, gfxmode $SEL_GFXMODE"
+	shown_lang=$SEL_LANG
+	[ "$SEL_LANG" != auto ] || shown_lang="auto (system: $(detect_lang))"
+	say "Sputnik $VERSION: variant $SEL_VARIANT, language $shown_lang, style $STYLE, gfxmode $SEL_GFXMODE"
 	say "  theme  -> $GRUB_DIR/themes/$THEME_NAME"
 	say "  config -> $CFG"
 	if [ "$DRY" = 1 ]; then say "Dry run: nothing changed."; return 0; fi
@@ -416,6 +482,29 @@ install_theme() {
 	[ "$UPDATE" = 1 ] || say "Run update-grub to apply."
 }
 
+# The system language changed (sputnik-grub-locale.path): rebuild the boot
+# menu if it, or the splash's command line, still has the other language.
+refresh() {
+	if [ -z "$GRUB_DIR" ] || [ ! -r "$ROOT$GRUB_DIR/grub.cfg" ]; then
+		say "No GRUB configuration; nothing to do."
+		return 0
+	fi
+	if [ ! -e "$ROOT$CFG" ] && [ ! -e "$ROOT$CFG_DIR/sputnik-splash.cfg" ]; then
+		say "Sputnik is not installed; nothing to do."
+		return 0
+	fi
+	l=$(cfg_value lang)
+	case $l in de|en) want=$l ;; *) want=$(detect_lang) ;; esac
+	if [ "$want" = de ]; then other=en; else other=de; fi
+	if grep -Eq "themes/$THEME_NAME/theme-$other\.txt|sputnik\.lang=$other( |\$)" "$ROOT$GRUB_DIR/grub.cfg"; then
+		say "Boot menu language: $want (was $other)."
+		if [ "$DRY" = 1 ]; then say "Dry run: nothing changed."; return 0; fi
+		run_update
+	else
+		say "Boot menu language: $want, nothing to do."
+	fi
+}
+
 uninstall_theme() {
 	removed=0
 	if [ "$DRY" = 1 ]; then say "Dry run: would remove $CFG and the sputnik theme directory."; return 0; fi
@@ -439,5 +528,6 @@ fi
 case $CMD in
 install) install_theme ;;
 uninstall) uninstall_theme ;;
+refresh) refresh ;;
 status) status ;;
 esac

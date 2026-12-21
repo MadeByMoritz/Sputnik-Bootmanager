@@ -29,6 +29,13 @@ cp -R "$data/." "$root/usr/share/sputnik-bootmanager/"
 find "$root/usr/share/sputnik-bootmanager" -type d -exec chmod 755 {} +
 find "$root/usr/share/sputnik-bootmanager" -type f -exec chmod 644 {} +
 install -Dm755 sputnik-grub-theme "$root/usr/sbin/sputnik-grub-theme"
+# The boot menu follows the system language: a path unit, enabled
+# statically (no systemctl needed in image builds).
+sd=$root/usr/lib/systemd/system
+install -Dm644 packaging/debian/systemd/sputnik-grub-locale.path "$sd/sputnik-grub-locale.path"
+install -Dm644 packaging/debian/systemd/sputnik-grub-locale.service "$sd/sputnik-grub-locale.service"
+install -d "$sd/paths.target.wants"
+ln -s ../sputnik-grub-locale.path "$sd/paths.target.wants/sputnik-grub-locale.path"
 install -m644 README.md "$doc/README.md"
 install -m644 CHANGELOG.md "$doc/CHANGELOG.md"
 gzip -9n <CHANGELOG.md >"$doc/changelog.gz"
@@ -68,7 +75,8 @@ Homepage: https://github.com/MadeByMoritz/Sputnik-Bootmanager
 Description: Sputnik, the PinkStarOS boot theme for GRUB
  The PinkStarOS star on its orbit, a graphite plastic menu with pink
  accents in the Orbit style and the Moritz fonts, in 720p, 1080p, 1440p
- and 4K, German and English, plus a black and white contrast style.
+ and 4K, German and English, plus a black and white contrast style. The
+ language follows the system (English if it names none).
  .
  The theme lives in /boot/grub/themes/sputnik and is enabled through
  /etc/default/grub.d/sputnik.cfg; /etc/default/grub is not touched. If the

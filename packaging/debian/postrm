@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: LicenseRef-MOL-1.0
 set -e
 
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+	systemctl daemon-reload >/dev/null 2>&1 || :
+fi
+
 case "$1" in
 purge)
 	# Leftovers if prerm could not run (for example a forced removal).

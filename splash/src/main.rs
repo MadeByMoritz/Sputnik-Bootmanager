@@ -161,8 +161,37 @@ fn key_value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-/// Language and style: command line, the initramfs copy, the GRUB theme's
-/// settings (so boot menu and splash match), the system locale.
+/// The system language as Orbit sets it (Settings → Language and region
+/// changes the system locale along with it): `LC_ALL`, then `LC_MESSAGES`,
+/// then `LANG`, from /etc/default/locale, else /etc/locale.conf. None when
+/// the system names none; the caller then takes English.
+fn system_lang(paths: &Paths) -> Option<Lang> {
+    for file in ["/etc/default/locale", "/etc/locale.conf"] {
+        let Some(t) = read_small(&paths.p(file)) else {
+            continue;
+        };
+        for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+            if let Some(l) = key_value(&t, key).and_then(i18n::from_locale) {
+                return Some(l);
+            }
+        }
+    }
+    None
+}
+
+/// Only a fixed choice counts; `auto` follows the system.
+fn fixed_lang(v: &str) -> Option<Lang> {
+    match v {
+        "de" => Some(Lang::De),
+        "en" => Some(Lang::En),
+        _ => None,
+    }
+}
+
+/// Language and style: command line (update-grub puts the language there,
+/// so it follows the system without a new initramfs), the initramfs copy,
+/// the GRUB theme's settings (so boot menu and splash match), the system
+/// locale, English.
 fn config(paths: &Paths, cmd: &Cmdline) -> Config {
     let mut lang = None;
     let mut style = None;
@@ -177,12 +206,10 @@ fn config(paths: &Paths, cmd: &Cmdline) -> Config {
         style = style.or_else(|| key_value(&t, "style").and_then(parse_style));
     }
     if let Some(t) = read_small(&paths.p("/etc/default/grub.d/sputnik.cfg")) {
-        lang = lang.or_else(|| key_value(&t, "# sputnik-lang").and_then(i18n::from_locale));
+        lang = lang.or_else(|| key_value(&t, "# sputnik-lang").and_then(fixed_lang));
         style = style.or_else(|| key_value(&t, "# sputnik-style").and_then(parse_style));
     }
-    if let Some(t) = read_small(&paths.p("/etc/default/locale")) {
-        lang = lang.or_else(|| key_value(&t, "LANG").and_then(i18n::from_locale));
-    }
+    lang = lang.or_else(|| system_lang(paths));
     Config {
         lang: lang.unwrap_or(Lang::En),
         style: style.unwrap_or(Style::Default),
@@ -204,6 +231,10 @@ struct State {
     pid: i32,
     vt: u16,
     orig: u16,
+    /// CLOCK_MONOTONIC second the animation started. The splash of the
+    /// running system continues from here instead of turning the star back
+    /// to its start position.
+    start: Option<f64>,
 }
 
 fn write_state(paths: &Paths, st: &State) {
@@ -212,6 +243,9 @@ fn write_state(paths: &Paths, st: &State) {
     let tmp = dir.join("splash.state.tmp");
     if let Ok(mut f) = fs::File::create(&tmp) {
         let _ = writeln!(f, "pid={}\nvt={}\norig={}", st.pid, st.vt, st.orig);
+        if let Some(start) = st.start {
+            let _ = writeln!(f, "start={start:.6}");
+        }
         let _ = fs::rename(&tmp, dir.join("splash.state"));
     }
 }
@@ -223,6 +257,9 @@ fn read_state(paths: &Paths) -> Option<State> {
         pid: num("pid")?.clamp(0, i32::MAX as i64) as i32,
         vt: num("vt").unwrap_or(0).clamp(0, 63) as u16,
         orig: num("orig").unwrap_or(0).clamp(0, 63) as u16,
+        start: key_value(&t, "start")
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v >= 0.0),
     })
 }
 
@@ -324,6 +361,14 @@ fn open_screen(dev: &Path, wait: f64) -> Option<Screen> {
     }
 }
 
+/// When the animation began: a splash handed over from the initramfs keeps
+/// turning from where it was; anything else starts now.
+fn anim_start(prev: Option<&State>, now: f64) -> f64 {
+    prev.and_then(|s| s.start)
+        .filter(|&s| s <= now && now - s < BOOT_TIMEOUT)
+        .unwrap_or(now)
+}
+
 fn run(paths: &Paths, mode: Mode, daemon: bool, initramfs: bool) -> u8 {
     let cmd = Cmdline::read(paths);
     // A splash handed over from the initramfs leaves its VT and the VT to
@@ -349,12 +394,14 @@ fn run(paths: &Paths, mode: Mode, daemon: bool, initramfs: bool) -> u8 {
     }
     sys::install_signal_handlers();
     let pid = std::process::id() as i32;
+    let start = anim_start(prev.as_ref(), sys::now());
     write_state(
         paths,
         &State {
             pid,
             vt: 0,
             orig: 0,
+            start: Some(start),
         },
     );
     let dev = paths.dev();
@@ -366,7 +413,9 @@ fn run(paths: &Paths, mode: Mode, daemon: bool, initramfs: bool) -> u8 {
     } else {
         SHUTDOWN_TIMEOUT
     };
-    let end = show(paths, &dev, mode, cfg, initramfs, pid, back_to, timeout);
+    let end = show(
+        paths, &dev, mode, cfg, initramfs, pid, back_to, start, timeout,
+    );
     if let Some(why) = end.reason() {
         // Goes to the journal: the one trace of why the splash left early.
         eprintln!("sputnik-splash: ended: {why}");
@@ -398,6 +447,7 @@ fn show(
     initramfs: bool,
     pid: i32,
     back_to: Option<u16>,
+    start: f64,
     timeout: f64,
 ) -> End {
     // The GPU driver may still be loading: wait a little for a device.
@@ -428,31 +478,34 @@ fn show(
                 pid,
                 vt: v.num,
                 orig: v.orig,
+                start: Some(start),
             },
         );
     }
     let fonts = Fonts::embedded();
     let texts = texts(cfg.lang, mode);
     let mut scenes: Vec<Scene> = Vec::new();
+    // New screens (first open, firmware framebuffer handed to the GPU
+    // driver) start with the current frame, never with the first one.
     let build = |screen: &mut Screen, scenes: &mut Vec<Scene>| {
         scenes.clear();
+        let t = (sys::now() - start).max(0.0);
         for (i, (w, h)) in screen.sizes().into_iter().enumerate() {
             let mut s = Scene::new(w, h, cfg.style, &texts, &fonts);
-            s.render(0.0);
+            s.render(t);
             let _ = screen.present(i, &s.frame, w, Rect::full(w, h));
             scenes.push(s);
         }
     };
     build(screen.as_mut().unwrap(), &mut scenes);
 
-    let start = sys::now();
     let restore_flag = Path::new("/root/var/lib/sanctuary-points/pending/order");
     let run_root = paths.p("/run");
-    let mut last_check = 0.0;
+    let mut last_check = f64::NEG_INFINITY;
     let mut next_drm_try = 0.0;
     let end = loop {
         let frame_start = sys::now();
-        let t = frame_start - start;
+        let t = (frame_start - start).max(0.0);
         match sys::stop_requested() {
             Some(sys::SIGUSR1) => break End::Handoff,
             Some(_) => break End::Signal,
@@ -461,7 +514,7 @@ fn show(
         if t > timeout {
             break End::Timeout;
         }
-        if t - last_check >= 0.25 || last_check == 0.0 {
+        if t - last_check >= 0.25 {
             last_check = t;
             if let Some(v) = &vt {
                 if !v.is_active() {
@@ -506,7 +559,7 @@ fn show(
                 .as_mut()
                 .is_some_and(|sc| sc.present(i, &s.frame, s.width, r).is_ok());
             if !ok {
-                last_check = 0.0; // re-check the device next round
+                last_check = f64::NEG_INFINITY; // re-check the device next round
             }
         }
         let spent = sys::now() - frame_start;
@@ -569,7 +622,7 @@ fn preview(paths: &Paths, mode: Mode, cfg: Config, secs: f64) -> u8 {
     sys::install_signal_handlers();
     let pid = std::process::id() as i32;
     let dev = paths.dev();
-    let end = show(paths, &dev, mode, cfg, false, pid, None, secs);
+    let end = show(paths, &dev, mode, cfg, false, pid, None, sys::now(), secs);
     if read_state(paths).is_some_and(|s| s.pid == pid) {
         let _ = fs::remove_file(paths.run().join("splash.state"));
     }
@@ -835,6 +888,63 @@ mod tests {
     }
 
     #[test]
+    fn language_follows_the_system_and_defaults_to_english() {
+        // Nothing set anywhere: English.
+        let (_d, p) = tree("splash");
+        assert_eq!(config(&p, &Cmdline::read(&p)).lang, Lang::En);
+        // "auto" in the GRUB settings follows the system locale.
+        let (d, p) = tree("splash");
+        fs::create_dir_all(d.0.join("etc/default/grub.d")).unwrap();
+        fs::write(
+            d.0.join("etc/default/grub.d/sputnik.cfg"),
+            "# sputnik-lang: auto\n",
+        )
+        .unwrap();
+        fs::write(d.0.join("etc/default/locale"), "LANG=de_DE.UTF-8\n").unwrap();
+        assert_eq!(config(&p, &Cmdline::read(&p)).lang, Lang::De);
+        fs::write(d.0.join("etc/default/locale"), "LANG=\"en_GB.UTF-8\"\n").unwrap();
+        assert_eq!(config(&p, &Cmdline::read(&p)).lang, Lang::En);
+        // LC_MESSAGES decides the language of messages, before LANG.
+        fs::write(
+            d.0.join("etc/default/locale"),
+            "LANG=de_DE.UTF-8\nLC_MESSAGES=en_US.UTF-8\n",
+        )
+        .unwrap();
+        assert_eq!(config(&p, &Cmdline::read(&p)).lang, Lang::En);
+        // C/POSIX locales are English; /etc/locale.conf is the fallback.
+        fs::remove_file(d.0.join("etc/default/locale")).unwrap();
+        fs::write(d.0.join("etc/locale.conf"), "LANG=C.UTF-8\n").unwrap();
+        assert_eq!(config(&p, &Cmdline::read(&p)).lang, Lang::En);
+        fs::write(d.0.join("etc/locale.conf"), "LANG=de_CH.UTF-8\n").unwrap();
+        assert_eq!(config(&p, &Cmdline::read(&p)).lang, Lang::De);
+        // update-grub's sputnik.lang on the command line wins.
+        let (d, p) = tree("quiet splash sputnik.lang=en");
+        fs::create_dir_all(d.0.join("etc/default")).unwrap();
+        fs::write(d.0.join("etc/default/locale"), "LANG=de_DE.UTF-8\n").unwrap();
+        assert_eq!(config(&p, &Cmdline::read(&p)).lang, Lang::En);
+    }
+
+    #[test]
+    fn animation_continues_after_the_handoff() {
+        let st = |start| State {
+            pid: 0,
+            vt: 63,
+            orig: 1,
+            start,
+        };
+        // Handed over from the initramfs 3 s ago: keep that clock.
+        assert_eq!(anim_start(Some(&st(Some(97.0))), 100.0), 97.0);
+        // Nothing handed over, an old state or one from the future: now.
+        assert_eq!(anim_start(None, 100.0), 100.0);
+        assert_eq!(anim_start(Some(&st(None)), 100.0), 100.0);
+        assert_eq!(
+            anim_start(Some(&st(Some(100.0 - BOOT_TIMEOUT - 1.0))), 100.0),
+            100.0
+        );
+        assert_eq!(anim_start(Some(&st(Some(150.0))), 100.0), 100.0);
+    }
+
+    #[test]
     fn state_roundtrip_and_quit_without_process() {
         let (_d, p) = tree("splash");
         write_state(
@@ -843,10 +953,11 @@ mod tests {
                 pid: i32::MAX - 7,
                 vt: 63,
                 orig: 1,
+                start: Some(12.5),
             },
         );
         let s = read_state(&p).unwrap();
-        assert_eq!((s.vt, s.orig), (63, 1));
+        assert_eq!((s.vt, s.orig, s.start), (63, 1, Some(12.5)));
         // No such process and no VT device under the test root: quit only
         // cleans up.
         assert_eq!(quit(&p), 0);

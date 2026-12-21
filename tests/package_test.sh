@@ -27,6 +27,7 @@ expect "packaged installer installs" '[ -f "$T/boot/grub/themes/sputnik/theme-de
 "$T/usr/sbin/sputnik-grub-theme" uninstall --root "$T" --no-update -q
 expect "packaged installer removes" '[ ! -e "$T/boot/grub/themes/sputnik" ] && [ ! -e "$T/etc/default/grub.d/sputnik.cfg" ]'
 
+expect "locale path unit enabled statically" '[ -L "$T/usr/lib/systemd/system/paths.target.wants/sputnik-grub-locale.path" ] && grep -qx "PathChanged=/etc/default/locale" "$T/usr/lib/systemd/system/sputnik-grub-locale.path" && grep -q "sputnik-grub-theme refresh" "$T/usr/lib/systemd/system/sputnik-grub-locale.service"'
 expect "theme replaces the old package name" 'dpkg-deb -f "$deb" Replaces | grep -q "pinkstaros-grub-theme (<< 1.1.1~)" && dpkg-deb -f "$deb" Breaks | grep -q pinkstaros-grub-theme'
 # sputnik-splash
 sdeb=$(find dist/packages -name "sputnik-splash_*_amd64.deb" 2>/dev/null | head -n 1)
@@ -40,7 +41,11 @@ if [ -n "$sdeb" ]; then
 	expect "splash units enabled statically" '[ -L "$S/usr/lib/systemd/system/sysinit.target.wants/sputnik-splash.service" ] && [ -L "$S/usr/lib/systemd/system/multi-user.target.wants/sputnik-splash-quit.service" ] && [ -L "$S/usr/lib/systemd/system/poweroff.target.wants/sputnik-splash-shutdown@poweroff.service" ]'
 	expect "shutdown splash outside the template slice" 'grep -qx "Slice=system.slice" "$S/usr/lib/systemd/system/sputnik-splash-shutdown@.service"'
 	expect "splash replaces the old package name" 'dpkg-deb -f "$sdeb" Replaces | grep -q "pinkstaros-splash (<< 1.1.1~)" && dpkg-deb -f "$sdeb" Breaks | grep -q pinkstaros-splash'
-	expect "splash GRUB snippet adds splash once" '(GRUB_CMDLINE_LINUX_DEFAULT="quiet"; . "$S/etc/default/grub.d/sputnik-splash.cfg"; . "$S/etc/default/grub.d/sputnik-splash.cfg"; [ "$GRUB_CMDLINE_LINUX_DEFAULT" = "quiet splash" ])'
+	mkdir -p "$S/etc/default"
+	echo LANG=de_DE.UTF-8 >"$S/etc/default/locale"
+	expect "splash GRUB snippet adds splash and language once" '(GRUB_CMDLINE_LINUX_DEFAULT="quiet"; SPUTNIK_TEST_ROOT=$S; . "$S/etc/default/grub.d/sputnik-splash.cfg"; . "$S/etc/default/grub.d/sputnik-splash.cfg"; [ "$GRUB_CMDLINE_LINUX_DEFAULT" = "quiet splash sputnik.lang=de" ])'
+	rm "$S/etc/default/locale"
+	expect "splash language defaults to English" '(GRUB_CMDLINE_LINUX_DEFAULT="quiet"; SPUTNIK_TEST_ROOT=$S; . "$S/etc/default/grub.d/sputnik-splash.cfg"; [ "$GRUB_CMDLINE_LINUX_DEFAULT" = "quiet splash sputnik.lang=en" ])'
 	expect "splash maintainer scripts parse" 'for s in postinst postrm; do dpkg-deb --ctrl-tarfile "$sdeb" | tar -xO "./$s" | sh -n || exit 1; done'
 	expect "splash GRUB snippet is a conffile" 'dpkg-deb --ctrl-tarfile "$sdeb" | tar -xO ./conffiles | grep -qx /etc/default/grub.d/sputnik-splash.cfg'
 	rm -rf "$S"
