@@ -2,9 +2,11 @@
 
 # Sputnik-Bootmanager
 
-Das Bootthema von PinkStarOS: ein GRUB-Theme im Look von Orbit. Der
-PinkStarOS-Stern kreist mit seinem Sputnik über einem Menü aus Graphit-Plastik,
-Pink gibt es nur als Akzent, gesetzt ist alles in den Moritz-Schriften.
+Das Bootthema von PinkStarOS: ein GRUB-Theme im Look von Orbit und ein
+Bootsplash. Der PinkStarOS-Stern kreist mit seinem Sputnik über einem Menü aus
+Graphit-Plastik, Pink gibt es nur als Akzent, gesetzt ist alles in den
+Moritz-Schriften. Danach dreht sich der Stern in 3D, während das System
+startet, und Sputnik fliegt um ihn herum.
 
 ![Sputnik 1.0.0 in GRUB, 1920 × 1080, Deutsch](docs/screenshots/1080p-de.png)
 
@@ -37,10 +39,82 @@ Alle Bilder sind Screenshots aus echtem GRUB 2.14 in QEMU, erzeugt von
   Einschaltknopf für Neustart und Ausschalten, Laufwerk für alles andere.
 - **Konsole und Editor** (Tasten C und E) laufen im selben Graphit-Rahmen, in
   Moritz Code.
+- **Sanctuary Recovery** bekommt einen Rettungsring als Icon. Den Eintrag
+  selbst legt [Sanctuary](https://github.com/MadeByMoritz/Sanctuary) ab 1.3 an:
+  Es startet seine Offline-Recovery direkt von der Platte, ohne USB-Stick.
 
 Sputnik zeigt nur, was GRUB im Menü hat. Wiederherstellungspunkte gehören
-nicht ins Bootmenü: Die gibt es in [Sanctuary](https://github.com/MadeByMoritz/Sanctuary),
-wenn man es öffnet.
+nicht ins Bootmenü: Die gibt es in Sanctuary, wenn man es öffnet.
+
+## Bootsplash
+
+<p align="center"><img src="docs/splash/stern.gif" alt="Der PinkStarOS-Stern dreht sich in 3D, Sputnik kreist um ihn" width="460"></p>
+
+![Bootsplash, 1920 × 1080](docs/splash/boot.png)
+
+Nach GRUB übernimmt `sputnik-splash` den Bildschirm: der PinkStarOS-Stern als
+facettierter 3D-Stern in Pink, der sich langsam dreht (eine Umdrehung in
+12 s), dazu Sputnik auf seiner schrägen Umlaufbahn wie im Logo, mal vor, mal
+hinter dem Stern. Darunter „PinkStarOS“ und unten „Esc  Startmeldungen
+anzeigen“. Beim Herunterfahren steht dort „Wird ausgeschaltet …“ bzw. „Wird
+neu gestartet …“. Kein Ladebalken, keine erfundenen Fortschrittsangaben.
+
+| | |
+|---|---|
+| ![Sputnik hinter dem Stern](docs/splash/boot-turn.png) | ![Kontrast-Stil](docs/splash/contrast.png) |
+| Der Stern dreht sich, Sputnik fliegt dahinter vorbei | Kontrast-Stil: schwarz-weiß |
+
+- **Ein kleines statisches Programm** in Rust (unter 1 MB, ohne
+  Abhängigkeiten, Schriften eingebaut). Kein Plymouth, keine Desktop- oder
+  Orbit-Bibliotheken im initramfs. Gezeichnet wird in Software über DRM/KMS
+  (Dumb-Buffer, alle angeschlossenen Bildschirme) oder das Framebuffer-Gerät,
+  mit höchstens 30 Bildern pro Sekunde; neu gezeichnet wird nur der Bereich um
+  den Stern. Lädt der Grafiktreiber erst während des Starts, wechselt der
+  Splash vom Firmware-Framebuffer zu KMS, ohne in fremden Speicher zu malen.
+- In VMs mit Bochs-Grafik (QEMU-Standard, VirtualBox VBoxVGA) erscheint der
+  Splash erst, wenn `bochs-drm` geladen ist: GRUBs eingebauter Bochs-Treiber
+  zeigt zuletzt seine zweite Bildseite an, der Firmware-Framebuffer malt in
+  die erste. Auf echter Hardware nutzt GRUB die Firmware-Grafik (GOP).
+- **Eigenes VT (63) im Grafikmodus.** Startmeldungen bleiben auf ihrer
+  Textkonsole. Esc oder ein VT-Wechsel zeigt sie sofort.
+- **Verschlüsselte Platte:** Ist das Root-Dateisystem verschlüsselt, startet
+  der Splash erst nach dem Entsperren, die Passwortabfrage bleibt die normale
+  Textabfrage. Spätere Passwortabfragen von systemd beenden den Splash sofort.
+- **Sanctuary:** Steht eine Wiederherstellung an, endet der Splash, bevor sie
+  beginnt; sie soll man sehen.
+- **Immer zurück zum Text:** `sputnik-splash --quit` beendet ihn und schaltet
+  die Konsole in jedem Fall in den Textmodus zurück. Er endet vor dem Login
+  auf tty1, vor dem Orbit-Greeter (VT 7) und jedem Display-Manager, in der
+  Rettungs- und Notfall-Shell, nach 120 s Boot oder 300 s Herunterfahren, und
+  wenn das Programm abstürzt.
+- **Läuft nur mit `splash`** auf der Kernel-Kommandozeile (das Paket setzt es
+  für die normalen Einträge, nicht für den Wiederherstellungsmodus), nie mit
+  `nosplash` oder `sputnik.splash=0`, nie im Single-User-Modus und nie, wenn
+  Plymouth installiert ist.
+- **Sprache und Stil** wie im GRUB-Theme (`/etc/default/grub.d/sputnik.cfg`),
+  sonst aus `/etc/default/locale`; auf der Kernel-Kommandozeile mit
+  `sputnik.lang=de|en` und `sputnik.style=default|contrast` umstellbar.
+
+```bash
+sudo apt install ./pinkstaros-splash_1.1.0_amd64.deb
+```
+
+Das Paket baut das initramfs neu und ruft `update-grub` auf. `apt remove`
+nimmt beides wieder heraus. Ausprobieren ohne Neustart, als root an einer
+Textkonsole (Esc beendet):
+
+```bash
+sudo sputnik-splash --preview 10
+```
+
+Als Bild, ohne Bildschirm:
+
+```bash
+sputnik-splash --render vorschau.png --size 1920x1080 --time 3
+```
+
+Bei Problemen mit der Anzeige: `SPUTNIK_DEBUG=1` zeigt Gerät, Modus und
+Format, `SPUTNIK_DISPLAY=fbdev` nimmt das Framebuffer-Gerät statt KMS.
 
 ## Installieren
 
@@ -50,7 +124,7 @@ Das Paket `pinkstaros-grub-theme` von der
 [Release-Seite](../../releases/latest) installieren:
 
 ```bash
-sudo apt install ./pinkstaros-grub-theme_1.0.0_all.deb
+sudo apt install ./pinkstaros-grub-theme_1.1.0_all.deb
 ```
 
 Es aktiviert das Theme sofort für den angeschlossenen Bildschirm und die
@@ -59,11 +133,11 @@ Einstellungen erhalten. `apt remove` nimmt das Theme wieder heraus.
 
 ### Ohne Paket
 
-Das Archiv `sputnik-bootmanager-1.0.0.tar.gz` von der Release-Seite enthält
-alles fertig gebaut:
+Das Archiv `sputnik-bootmanager-1.1.0.tar.gz` von der Release-Seite enthält
+das GRUB-Theme fertig gebaut:
 
 ```bash
-tar xf sputnik-bootmanager-1.0.0.tar.gz && cd sputnik-bootmanager-1.0.0 && sudo ./sputnik-grub-theme install
+tar xf sputnik-bootmanager-1.1.0.tar.gz && cd sputnik-bootmanager-1.1.0 && sudo ./sputnik-grub-theme install
 ```
 
 Aus einem Git-Checkout vorher einmal `python3 tools/build.py` ausführen
@@ -106,6 +180,10 @@ sputnik-grub-theme install --root /pfad/zum/chroot --no-update --variant 1080p -
 | `/etc/default/grub.d/sputnik.cfg` | setzt `GRUB_THEME`, `GRUB_GFXMODE` und `GRUB_TERMINAL_OUTPUT=gfxterm` |
 | `/usr/share/sputnik-bootmanager/` | alle Varianten (nur beim Paket) |
 | `/usr/sbin/sputnik-grub-theme` | der Installer (nur beim Paket) |
+| `/usr/sbin/sputnik-splash` | der Bootsplash (Paket `pinkstaros-splash`) |
+| `/usr/share/initramfs-tools/{hooks,scripts}/…/sputnik-splash` | Splash im initramfs |
+| `/usr/lib/systemd/system/sputnik-splash*.service` | Splash beim Start und Herunterfahren, Ende vor dem Login |
+| `/etc/default/grub.d/sputnik-splash.cfg` | setzt `splash` für die normalen Einträge |
 
 `/etc/default/grub` wird nie angefasst. Das Theme liegt unter `/boot`, damit
 GRUB es auch bei verschlüsseltem oder LVM-Root lesen kann. Es enthält nur
@@ -156,7 +234,19 @@ python3 tests/qemu_test.py
 ```
 
 ```bash
-packaging/build-deb.sh && packaging/build-tarball.sh
+sh tests/initramfs_test.sh
+```
+
+```bash
+cd splash && cargo test && cargo clippy -- -D warnings
+```
+
+```bash
+python3 tests/vm_test.py
+```
+
+```bash
+packaging/build-deb.sh && packaging/build-splash-deb.sh && packaging/build-tarball.sh
 ```
 
 - `tools/build.py` zeichnet alle Bilder selbst (eigener kleiner Rasterizer in
@@ -175,6 +265,17 @@ packaging/build-deb.sh && packaging/build-tarball.sh
   echtem GRUB unter QEMU, mit BIOS (SeaBIOS) und UEFI (OVMF), und prüft die
   Screenshots. Braucht `grub-pc-bin`, `grub-efi-amd64-bin`, `ovmf`, `xorriso`,
   `mtools` und `qemu-system-x86`.
+- `tests/initramfs_test.sh` prüft die initramfs-Skripte des Splash: kein
+  Start vor dem Entsperren einer verschlüsselten Platte, Ende vor einer
+  Sanctuary-Wiederherstellung, Übergabe ans laufende System.
+- `splash/` hat Unit-Tests für Zeichnen, Schrift, Texte, Kommandozeile und
+  Zustandsdatei. Der Splash baut mit Rust 1.100.1 für
+  `x86_64-unknown-linux-musl` (statisch).
+- `tests/vm_test.py` installiert die Pakete in einem echten Debian 13
+  (offizielles Cloud-Image, UEFI) unter QEMU, startet neu und prüft per
+  Screenshot GRUB-Theme, Splash, Esc, Übergabe an den Login und den Splash
+  beim Herunterfahren. Braucht das Image `debian-13-nocloud-amd64.qcow2`
+  (Pfad in `SPUTNIK_DEBIAN_IMAGE`), `mke2fs` und OVMF.
 
 ## Herkunft und Orbit
 
@@ -204,8 +305,12 @@ nächsten geprüften Sputnik-Release.
 | Fallback auf das GRUB-Textmenü | **verifiziert** (QEMU) |
 | Installer, Debian-Paket, Rollback | **verifiziert** (`tests/installer_test.sh`) |
 | UEFI | **verifiziert** (QEMU mit OVMF, ohne Secure Boot) |
+| Bootsplash: 3D-Stern, Sputnik, DE/EN, Kontrast, Vorschau | **verifiziert** (Unit-Tests, `--render`) |
+| Bootsplash im echten Debian 13: initramfs, Übergabe, Login, Esc | **verifiziert** (`tests/vm_test.py`, QEMU/UEFI, bochs-drm) |
+| Splash beim Herunterfahren und Neustarten | implementiert, im VM-Test noch **offen** |
+| Splash-Start nie vor dem Entsperren einer LUKS-Platte | **verifiziert** (`tests/initramfs_test.sh`); Boot mit echtem LUKS-Root **offen** |
+| Icon für „Sanctuary Recovery“, Eintrag startet die Recovery | **verifiziert** (QEMU; `tests/vm_test.py` mit Sanctuary 1.3) |
 | Echte Hardware, NVIDIA/Intel/AMD, Secure Boot | implementiert, Abnahme auf echter Hardware **offen** |
-| Rust-Bootsplash, LUKS-Prompt, Secure-Boot-Signaturmodell | **geplant**, siehe [Spezifikation](docs/specification.md) |
 
 Die vollständige Spezifikation liegt in
 [`docs/specification.md`](docs/specification.md).

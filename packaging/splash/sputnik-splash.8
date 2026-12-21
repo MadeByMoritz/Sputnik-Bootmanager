@@ -1,0 +1,99 @@
+.\" SPDX-License-Identifier: LicenseRef-MOL-1.0
+.TH SPUTNIK-SPLASH 8 "2026-12-21" "Sputnik 1.1.0" "PinkStarOS"
+.SH NAME
+sputnik-splash \- PinkStarOS boot and shutdown splash
+.SH SYNOPSIS
+.B sputnik-splash
+.BR \-\-boot " [" \-\-daemon "] [" \-\-initramfs ]
+.br
+.B sputnik-splash
+.BR \-\-shutdown " poweroff|reboot|halt|kexec"
+.br
+.B sputnik-splash
+.BR \-\-preview " SECONDS"
+.br
+.B sputnik-splash
+.BR \-\-quit " | " \-\-handoff " | " \-\-status " | " \-\-print\-config
+.br
+.B sputnik-splash \-\-render
+.I FILE.png
+.RB [ \-\-size
+.IR W x H ]
+.RB [ \-\-time
+.IR S ]
+.RB [ \-\-mode " boot|poweroff|reboot|halt]"
+.RB [ \-\-lang " de|en]"
+.RB [ \-\-style " default|contrast]"
+.SH DESCRIPTION
+Shows the PinkStarOS star, slowly turning in 3D, with Sputnik on its orbit,
+while the system starts or shuts down. It draws with DRM/KMS (or the
+framebuffer device) on its own virtual terminal (VT 63) in graphics mode;
+boot messages stay on their text console.
+.PP
+It runs only when the kernel command line contains
+.B splash
+and neither
+.B nosplash
+nor
+.BR sputnik.splash=0 ,
+not in single-user, rescue or emergency boots, and never when Plymouth is
+installed. There is no progress bar: the splash shows no invented status.
+.SH WHEN IT ENDS
+.TP
+.B Esc
+shows the boot messages; the splash stays off for the rest of this boot.
+.TP
+.B Password prompts
+An encrypted root is unlocked on the text console before the splash
+starts. Later prompts (systemd ask-password, e.g. for volumes in
+/etc/crypttab) end the splash at once; the prompt shows on the console.
+.TP
+.B Sanctuary restore
+A pending Sanctuary restore point ends the splash in the initramfs.
+.TP
+.B VT switch
+Whoever switches the VT (the initramfs emergency shell, the greeter)
+ends it.
+.TP
+.B Timeout
+After 120 s at boot (300 s at shutdown) the console shows.
+.PP
+.B \-\-quit
+ends a running splash and always returns the console to text mode.
+.B \-\-handoff
+(initramfs) passes the screen to the splash of the running system.
+.PP
+.B \-\-preview
+shows the splash right away for the given seconds (1 to 600), whatever the
+kernel command line says; run it as root on a text console. Esc ends it.
+.SH ENVIRONMENT
+.TP
+.B SPUTNIK_DEBUG
+print the display device, mode and pixel format to standard error.
+.TP
+.B SPUTNIK_DISPLAY=fbdev
+use the framebuffer device instead of KMS.
+.SH FILES
+.TP
+.I /etc/default/grub.d/sputnik-splash.cfg
+adds
+.B splash
+to the normal boot entries.
+.TP
+.I /etc/default/grub.d/sputnik.cfg
+language and style of the GRUB theme, used by the splash as well.
+.TP
+.I /run/sputnik/
+state of the running splash;
+.I disabled
+turns it off for this boot.
+.SH OPTIONS
+.B sputnik.lang=de|en
+and
+.B sputnik.style=default|contrast
+on the kernel command line override language and style.
+.SH EXIT STATUS
+0 on success, also when the splash decided not to run; 1 on errors; 2 on
+usage errors.
+.SH SEE ALSO
+.BR sputnik-grub-theme (8)

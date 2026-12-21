@@ -82,6 +82,7 @@ submenu 'Erweiterte Optionen für PinkStarOS GNU/Linux' {
   menuentry 'PinkStarOS GNU/Linux, mit Linux 6.12.48+deb13-amd64' --class pinkstaros --class gnu-linux --class gnu --class os { true }
   menuentry 'PinkStarOS GNU/Linux, mit Linux 6.12.48+deb13-amd64 (Wiederherstellungsmodus)' --class pinkstaros --class gnu-linux --class gnu --class os { true }
 }
+menuentry 'Sanctuary Recovery' --class sanctuary --class recovery --id sanctuary-recovery { true }
 menuentry 'Windows Boot Manager (auf /dev/nvme0n1p1)' --class windows --class os { true }
 menuentry 'Speichertest (memtest86+x64.efi)' --class memtest86 --class gnu --class tool { true }
 menuentry 'UEFI-Firmware-Einstellungen' --class efi { true }
@@ -97,6 +98,7 @@ submenu 'Advanced options for PinkStarOS GNU/Linux' {
   menuentry 'PinkStarOS GNU/Linux, with Linux 6.12.57+deb13-amd64' --class pinkstaros --class gnu-linux --class gnu --class os { true }
   menuentry 'PinkStarOS GNU/Linux, with Linux 6.12.57+deb13-amd64 (recovery mode)' --class pinkstaros --class gnu-linux --class gnu --class os { true }
 }
+menuentry 'Sanctuary Recovery' --class sanctuary --class recovery --id sanctuary-recovery { true }
 menuentry 'Windows Boot Manager (on /dev/nvme0n1p1)' --class windows --class os { true }
 menuentry 'Memory test (memtest86+x64.efi)' --class memtest86 --class gnu --class tool { true }
 menuentry 'UEFI Firmware Settings' --class efi { true }
@@ -129,7 +131,7 @@ def make_iso(case: Case, dist: str, work: str) -> str:
     theme_file = f"theme-{case.lang}.txt"
     cfg = [
         "if loadfont /boot/grub/fonts/unicode.pf2 ; then",
-        f"  set gfxmode={case.mode},auto",
+        f"  set gfxmode={case.mode}x32,{case.mode},auto",
         "  insmod all_video",
         "  insmod gfxterm",
         "fi",

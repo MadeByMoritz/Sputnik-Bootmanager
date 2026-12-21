@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+# Switching to the real root: the splash of the running system takes over
+# the screen. If none does, sputnik-splash-quit.service (or the next
+# `sputnik-splash --boot` that decides not to run) brings the console back.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+
+# Tests run this script against a fake initramfs below $SPUTNIK_TEST_ROOT.
+r=${SPUTNIK_TEST_ROOT:-}
+
+[ -x "$r/bin/sputnik-splash" ] || exit 0
+if [ -x "${rootmnt:-/root}/usr/sbin/sputnik-splash" ]; then
+	"$r/bin/sputnik-splash" --handoff >/dev/null 2>&1 || :
+else
+	"$r/bin/sputnik-splash" --quit >/dev/null 2>&1 || :
+fi
+exit 0

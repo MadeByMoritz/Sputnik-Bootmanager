@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+# Enabled statically by the package (.wants links in /usr/lib/systemd).
+# Ends the splash before anything wants the screen or the keyboard: text
+# login on tty1, the Orbit greeter on VT 7, any display manager.
+[Unit]
+Description=End the PinkStarOS boot splash
+Documentation=man:sputnik-splash(8)
+DefaultDependencies=no
+After=sputnik-splash.service systemd-user-sessions.service
+Before=getty@tty1.service getty@tty7.service orbit-greeterd.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/sputnik-splash --quit
+

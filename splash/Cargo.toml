@@ -1,0 +1,21 @@
+[package]
+name = "sputnik-splash"
+version = "1.1.0"
+edition = "2021"
+description = "Boot splash for PinkStarOS: a slowly turning 3D star with Sputnik on its orbit"
+license-file = "../LICENSE"
+repository = "https://github.com/MadeByMoritz/Sputnik-Bootmanager"
+publish = false
+build = "build.rs"
+
+# No dependencies on purpose: the binary runs in the initramfs and talks to
+# the kernel directly (DRM/KMS, fbdev, VT). Only std and the C library.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false

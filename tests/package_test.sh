@@ -26,4 +26,22 @@ expect "maintainer scripts parse" 'for s in postinst prerm postrm; do dpkg-deb -
 expect "packaged installer installs" '[ -f "$T/boot/grub/themes/sputnik/theme-de.txt" ]'
 "$T/usr/sbin/sputnik-grub-theme" uninstall --root "$T" --no-update -q
 expect "packaged installer removes" '[ ! -e "$T/boot/grub/themes/sputnik" ] && [ ! -e "$T/etc/default/grub.d/sputnik.cfg" ]'
+
+# pinkstaros-splash
+sdeb=$(find dist/packages -name "pinkstaros-splash_*_amd64.deb" 2>/dev/null | head -n 1)
+if [ -n "$sdeb" ]; then
+	S=$(mktemp -d)
+	dpkg-deb -x "$sdeb" "$S"
+	expect "splash binary is static" '! readelf -d "$S/usr/sbin/sputnik-splash" 2>/dev/null | grep -q NEEDED'
+	expect "splash binary runs" '"$S/usr/sbin/sputnik-splash" --version | grep -qx "sputnik-splash $(cat VERSION)"'
+	expect "splash renders" '"$S/usr/sbin/sputnik-splash" --render "$S/p.png" --size 640x360 --time 1 && [ -s "$S/p.png" ]'
+	expect "splash initramfs scripts" 'for f in hooks/sputnik-splash scripts/init-top/sputnik-splash scripts/local-bottom/sputnik-splash scripts/init-bottom/sputnik-splash; do [ -x "$S/usr/share/initramfs-tools/$f" ] || exit 1; done'
+	expect "splash units enabled statically" '[ -L "$S/usr/lib/systemd/system/sysinit.target.wants/sputnik-splash.service" ] && [ -L "$S/usr/lib/systemd/system/multi-user.target.wants/sputnik-splash-quit.service" ] && [ -L "$S/usr/lib/systemd/system/poweroff.target.wants/sputnik-splash-shutdown@poweroff.service" ]'
+	expect "splash GRUB snippet adds splash once" '(GRUB_CMDLINE_LINUX_DEFAULT="quiet"; . "$S/etc/default/grub.d/sputnik-splash.cfg"; . "$S/etc/default/grub.d/sputnik-splash.cfg"; [ "$GRUB_CMDLINE_LINUX_DEFAULT" = "quiet splash" ])'
+	expect "splash maintainer scripts parse" 'for s in postinst postrm; do dpkg-deb --ctrl-tarfile "$sdeb" | tar -xO "./$s" | sh -n || exit 1; done'
+	expect "splash GRUB snippet is a conffile" 'dpkg-deb --ctrl-tarfile "$sdeb" | tar -xO ./conffiles | grep -qx /etc/default/grub.d/sputnik-splash.cfg'
+	rm -rf "$S"
+else
+	echo "skip pinkstaros-splash (packaging/build-splash-deb.sh not run)"
+fi
 exit "$fail"

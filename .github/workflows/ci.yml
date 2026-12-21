@@ -18,6 +18,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends grub-common grub-pc-bin grub-efi-amd64-bin ovmf xorriso mtools qemu-system-x86 shellcheck
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-unknown-linux-musl
+          sudo apt-get install -y --no-install-recommends musl-tools
       - name: Build theme
         run: python3 tools/build.py
       - name: Check theme
@@ -25,7 +29,15 @@ jobs:
       - name: Unit tests
         run: python3 -m unittest discover -s tests
       - name: Shellcheck
-        run: shellcheck -s sh -e SC2016 sputnik-grub-theme tests/installer_test.sh tests/package_test.sh packaging/build-deb.sh packaging/build-tarball.sh packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm
+        run: shellcheck -s sh -e SC2016 sputnik-grub-theme tests/installer_test.sh tests/package_test.sh tests/initramfs_test.sh packaging/build-deb.sh packaging/build-splash-deb.sh packaging/build-tarball.sh packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm packaging/splash/debian/postinst packaging/splash/debian/postrm packaging/splash/initramfs/*/sputnik-splash packaging/splash/grub-splash.cfg
+      - name: Splash
+        working-directory: splash
+        run: |
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+          cargo test --locked
+      - name: Splash initramfs scripts
+        run: sh tests/initramfs_test.sh
       - name: Installer tests
         run: sh tests/installer_test.sh
       - name: Boot in GRUB under QEMU
@@ -33,10 +45,15 @@ jobs:
       - name: Build packages
         run: |
           packaging/build-deb.sh
+          packaging/build-splash-deb.sh
           packaging/build-tarball.sh
           sh tests/package_test.sh
           dpkg-deb --info dist/packages/*.deb
           dpkg-deb --contents dist/packages/*.deb | head -n 40
+      - name: Splash previews
+        run: |
+          mkdir -p dist/splash
+          for t in 0 2 4; do splash/target/x86_64-unknown-linux-musl/release/sputnik-splash --render dist/splash/boot-$t.png --time $t; done || true
       - name: Keep screenshots and packages
         if: always()
         uses: actions/upload-artifact@v4
@@ -45,3 +62,4 @@ jobs:
           path: |
             dist/screenshots/
             dist/packages/
+            dist/splash/

@@ -44,7 +44,15 @@ Der gemeinsame Implementierungsweg lautet: ein bestehendes Orbit-Widget oder ein
 
 ## Repository-Status
 
-**Geprüfter Tatsachenstand:** Bestätigt: Öffentlicher Platzhalter mit einem README.MD. Kein GRUB-Theme, Splash-Renderer, Initramfs-Integration oder signiertes Bootartefakt auf main.
+**Geprüfter Tatsachenstand (Sputnik 1.1.0, 2026-12-21):**
+
+- **GRUB (Schwerpunkt 1):** verifiziert. GRUB-Theme mit Menü, Untermenü für ältere Kernel und den Wiederherstellungsmodus, Konsole, Editor, Fallback auf das Textmenü. Belegt durch `tests/qemu_test.py` (GRUB 2.14 unter QEMU, BIOS und UEFI), `tools/check.py`, `tests/installer_test.sh` und `tests/vm_test.py`. Den Recovery-Eintrag „Sanctuary Recovery“ legt Sanctuary ab 1.3 an. Sputnik liefert das Icon dafür.
+- **Boot splash (Schwerpunkt 2):** implementiert in `splash/` (Rust, DRM/KMS mit Framebuffer-Fallback) und im Paket `pinkstaros-splash`. Verifiziert durch Unit-Tests, `tests/initramfs_test.sh` und `tests/vm_test.py` (Debian 13 unter QEMU/UEFI mit bochs-drm). Der Splash beim Herunterfahren und Neustarten ist implementiert, im VM-Test aber noch nicht nachgewiesen.
+- **LUKS (Schwerpunkt 3):** implementiert. Bei verschlüsseltem Root startet der Splash erst nach dem Entsperren, Passwortabfragen von systemd beenden ihn. Verifiziert ist die Startlogik (`tests/initramfs_test.sh`) und die Erkennung der Abfragen (Unit-Test). Ein Boot mit echtem LUKS-Root ist **offen**.
+- **Secure Boot:** Das Theme enthält keinen Code, der Splash läuft im signierten Debian-Kernel als normales Programm. Ein Test mit aktivem Secure Boot ist **offen**.
+- **Echte Hardware** (Intel, AMD, NVIDIA, HiDPI-Panels, mehrere Bildschirme): **offen**.
+
+Der aktuelle Stand steht zusätzlich im README unter „Stand“.
 
 Vor der Arbeit wurde der tatsächliche öffentliche Repositoryzustand geprüft. `Sputnik-Bootmanager` ist in GitHub unter `MadeByMoritz/Sputnik-Bootmanager` auffindbar. Ein konkreter Implementierungsnachweis wird für keine Funktion unterstellt, wenn kein Code, Manifest oder dokumentierter Build vorliegt. Platzhalter-Repositories haben einen README-, Beschreibung- oder Initialisierungsstand, aber noch keine belastbare Produktimplementierung. Der aktuelle Stand darf nicht als „Beta“, „Stable“, „fertig“ oder „produktionsbereit“ dargestellt werden.
 

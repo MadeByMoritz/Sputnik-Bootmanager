@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+# A pending Sanctuary restore runs now and must be seen: leave the screen
+# to it. (The splash also watches for this itself.)
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+
+# Tests run this script against a fake initramfs below $SPUTNIK_TEST_ROOT.
+r=${SPUTNIK_TEST_ROOT:-}
+
+[ -x "$r/bin/sputnik-splash" ] || exit 0
+if [ -e "${rootmnt:-/root}/var/lib/sanctuary-points/pending/order" ]; then
+	"$r/bin/sputnik-splash" --quit >/dev/null 2>&1 || :
+fi
+exit 0

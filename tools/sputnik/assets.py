@@ -400,6 +400,27 @@ def icon_power(p: Palette, size: int) -> Canvas:
     return cv
 
 
+def icon_lifebuoy(p: Palette, size: int) -> Canvas:
+    """Sanctuary Recovery: a pink plastic lifebuoy with four white bands."""
+    cv = _icon_canvas(size)
+    u = size / 32
+    cx = cy = size / 2
+    ring = R.subtract(R.circle(cx, cy, 12.5 * u), R.circle(cx, cy, 6.0 * u))
+    cv.fill(R.outset(ring, max(1.0, u)), R.solid(p.wine))
+    cv.fill(ring, R.vertical(3.5 * u, 28.5 * u, [(0.0, p.pink_light), (0.45, p.pink), (1.0, p.pink_dark)]))
+    bands = []
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        bands.append(R.capsule(cx + math.cos(a) * 5 * u, cy + math.sin(a) * 5 * u, cx + math.cos(a) * 13.5 * u, cy + math.sin(a) * 13.5 * u, 2.3 * u))
+    inner = R.intersect(R.outset(ring, -max(0.8, 0.9 * u)), R.union(*bands))
+    # A dark seam keeps the bands apart in the black and white style too.
+    cv.fill(R.intersect(R.outset(inner, max(0.9, 0.9 * u)), ring), R.solid(p.wine))
+    cv.fill(inner, R.vertical(4 * u, 28 * u, [(0.0, p.white), (1.0, p.glass_top)]))
+    gloss = R.intersect(R.outset(ring, -1.0), lambda x, y: y - 13 * u)
+    cv.fill(gloss, R.vertical_alpha(p.white, 3.5 * u, 13 * u, 0.28, 0.0))
+    return cv
+
+
 def monochrome(cv: Canvas) -> Canvas:
     """Black and white copy of an icon for the contrast style: light parts
     become white, dark parts black, alpha is kept."""
@@ -422,6 +443,7 @@ ICON_CLASSES: dict[str, tuple[str, ...]] = {
     "drive": ("os", "osx", "macosx", "unknown", "disk", "chainloader"),
     "submenu": ("submenu",),
     "power": ("shutdown", "halt", "poweroff", "restart", "reboot"),
+    "lifebuoy": ("sanctuary", "recovery", "rescue"),
 }
 
 ICON_DRAWERS = {
@@ -432,6 +454,7 @@ ICON_DRAWERS = {
     "drive": icon_drive,
     "submenu": icon_submenu,
     "power": icon_power,
+    "lifebuoy": icon_lifebuoy,
 }
 
 

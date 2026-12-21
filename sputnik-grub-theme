@@ -352,7 +352,11 @@ install_theme() {
 	else
 		SEL_GFXMODE=$GFXMODE
 	fi
-	GFXMODE_LINE="$SEL_GFXMODE,auto"
+	# 32 bits per pixel first: GRUB's own drivers (video_bochs and the
+	# like) otherwise may pick 24, while the kernel's EFI stub takes the
+	# firmware's word for 32. The console and the boot splash on efifb then
+	# draw into the wrong format.
+	GFXMODE_LINE="${SEL_GFXMODE}x32,$SEL_GFXMODE,auto"
 
 	SRC=$SEL_VARIANT
 	[ "$STYLE" = contrast ] && SRC=$SEL_VARIANT-contrast

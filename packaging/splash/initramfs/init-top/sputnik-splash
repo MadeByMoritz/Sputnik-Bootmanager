@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+# Start the splash as early as a display exists. Never with an encrypted
+# root: its passphrase prompt belongs to the text console, so the splash
+# waits for the running system.
+PREREQ="udev"
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+
+# Tests run this script against a fake initramfs below $SPUTNIK_TEST_ROOT.
+r=${SPUTNIK_TEST_ROOT:-}
+
+[ -x "$r/bin/sputnik-splash" ] || exit 0
+if [ -s "$r/cryptroot/crypttab" ] || [ -e "$r/conf/conf.d/cryptroot" ] || [ -e "$r/conf/conf.d/cryptsetup" ]; then
+	exit 0
+fi
+"$r/bin/sputnik-splash" --boot --daemon --initramfs >/dev/null 2>&1 || :
+exit 0

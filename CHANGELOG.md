@@ -1,11 +1,41 @@
 # Changelog
 
-## Unveröffentlicht
+## 1.1.0 – 2026-12-21
 
+Bootsplash und Sanctuary im Startmenü.
+
+- Neues Paket `pinkstaros-splash`: Bootsplash mit dem PinkStarOS-Stern als
+  facettiertem 3D-Stern, der sich langsam dreht, und Sputnik auf seiner
+  schrägen Umlaufbahn wie im Logo. Darunter „PinkStarOS“ und „Esc
+  Startmeldungen anzeigen“; beim Herunterfahren „Wird ausgeschaltet …“ bzw.
+  „Wird neu gestartet …“. Kein Ladebalken.
+- `sputnik-splash`: ein statisches Rust-Programm ohne Abhängigkeiten
+  (Moritz-Schriften eingebaut), DRM/KMS mit Framebuffer-Fallback, eigenes
+  VT 63, höchstens 30 Bilder pro Sekunde, Deutsch/Englisch und Kontrast-Stil
+  wie das GRUB-Theme.
+- Im initramfs ab `init-top`, im laufenden System als systemd-Dienst;
+  Übergabe ohne Flackern, Ende vor tty1-Login, Orbit-Greeter und
+  Display-Manager, eigener Splash beim Herunterfahren und Neustarten.
+- Sicher: Bei verschlüsseltem Root erst nach dem Entsperren, spätere
+  Passwortabfragen und anstehende Sanctuary-Wiederherstellungen beenden ihn,
+  Esc zeigt die Startmeldungen, Rettungs- und Notfall-Shell bekommen die
+  Textkonsole, Textmodus kommt nach Absturz und Zeitlimit zurück. Nie mit
+  Plymouth, `nosplash`, `sputnik.splash=0` oder im Wiederherstellungsmodus.
+- `sputnik-splash --preview SEKUNDEN` zeigt den Splash sofort, zum
+  Ausprobieren; `SPUTNIK_DEBUG` und `SPUTNIK_DISPLAY=fbdev` für Fehlersuche.
+- Wechsel vom Firmware-Framebuffer (efifb, simpledrm) zu KMS, sobald der
+  Grafiktreiber lädt; nie Zeichnen in einen abgelösten Framebuffer.
+- GRUB stellt den Grafikmodus jetzt mit 32 Bit Farbtiefe ein
+  (`1280x800x32,1280x800,auto`). Vorher konnten GRUBs eigene Treiber 24 Bit
+  wählen, während der Kernel 32 Bit annahm; Konsole und Splash auf efifb
+  waren dann verzerrt.
+- GRUB-Theme: Rettungsring-Icon für „Sanctuary Recovery“ (Klassen
+  `sanctuary`, `recovery`, `rescue`). Den Eintrag legt Sanctuary 1.3 an; er
+  startet die Offline-Recovery direkt von der Platte.
 - QEMU-Tests booten zusätzlich mit UEFI (OVMF); CI installiert dafür
-  `grub-efi-amd64-bin` und `ovmf`.
-- Testmenü ohne den erfundenen Eintrag „Sanctuary Recovery“ (Sanctuary
-  startet von einem eigenen Medium); Umlaut-Eintrag als eigener Testfall.
+  `grub-efi-amd64-bin` und `ovmf`. Umlaut-Eintrag als eigener Testfall.
+- Neuer End-to-End-Test `tests/vm_test.py` in echtem Debian 13 (Cloud-Image,
+  UEFI), Tests für die initramfs-Skripte, Unit-Tests des Splash in der CI.
 
 ## 1.0.0 – 2026-12-21
 

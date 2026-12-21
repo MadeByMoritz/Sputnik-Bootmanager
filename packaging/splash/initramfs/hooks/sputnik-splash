@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+# initramfs-tools hook: the splash binary (static, fonts inside) and its
+# language/style, so the initramfs splash matches the GRUB theme.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+
+# shellcheck disable=SC1091
+. /usr/share/initramfs-tools/hook-functions
+
+[ -x /usr/sbin/sputnik-splash ] || exit 0
+copy_exec /usr/sbin/sputnik-splash /bin/sputnik-splash
+mkdir -p "$DESTDIR/etc/sputnik"
+/usr/sbin/sputnik-splash --print-config >"$DESTDIR/etc/sputnik/splash.conf" 2>/dev/null || :
+# simpledrm shows the firmware framebuffer (UEFI GOP) before the GPU
+# driver loads. Debian builds it in; where it is a module, take it along.
+manual_add_modules simpledrm 2>/dev/null || :
+exit 0

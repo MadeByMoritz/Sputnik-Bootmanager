@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+# Splash while the system shuts down (%i: poweroff, reboot, halt, kexec),
+# after the session and the greeter have left the screen.
+[Unit]
+Description=PinkStarOS shutdown splash (%i)
+Documentation=man:sputnik-splash(8)
+DefaultDependencies=no
+ConditionKernelCommandLine=splash
+ConditionKernelCommandLine=!nosplash
+ConditionPathExists=!/run/sputnik/disabled
+After=getty@tty1.service getty@tty7.service orbit-greeterd.service display-manager.service sputnik-splash-quit.service
+Before=systemd-%i.service
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/sputnik-splash --shutdown %i

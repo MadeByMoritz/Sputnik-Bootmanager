@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+set -e
+case "$1" in
+remove | purge)
+	if command -v update-initramfs >/dev/null 2>&1; then
+		update-initramfs -u || :
+	fi
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload >/dev/null 2>&1 || :
+	fi
+	if [ "$1" = purge ] && command -v update-grub >/dev/null 2>&1 && [ -e /boot/grub/grub.cfg ]; then
+		update-grub || :
+	fi
+	;;
+esac
+exit 0

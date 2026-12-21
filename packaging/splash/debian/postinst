@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
+# Never fail the installation for the sake of a splash.
+set -e
+case "$1" in
+configure)
+	if command -v update-initramfs >/dev/null 2>&1; then
+		update-initramfs -u || echo "pinkstaros-splash: update-initramfs failed; the splash comes with the next initramfs" >&2
+	fi
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload >/dev/null 2>&1 || :
+	fi
+	if command -v update-grub >/dev/null 2>&1 && [ -e /boot/grub/grub.cfg ]; then
+		update-grub || echo "pinkstaros-splash: update-grub failed; run it later to enable the splash" >&2
+	fi
+	;;
+esac
+exit 0

@@ -38,7 +38,7 @@ check "install creates theme" '[ -f "$R1/boot/grub/themes/sputnik/theme-de.txt" 
 check "install writes config" 'grep -q "GRUB_THEME=\"/boot/grub/themes/sputnik/theme-de.txt\"" "$R1/etc/default/grub.d/sputnik.cfg"'
 check "locale de detected" 'grep -q "^# sputnik-lang: de$" "$R1/etc/default/grub.d/sputnik.cfg"'
 check "default variant 1080p" 'grep -q "^# sputnik-variant: 1080p$" "$R1/etc/default/grub.d/sputnik.cfg"'
-check "gfxmode from variant" 'grep -q "GRUB_GFXMODE=\"1920x1080,auto\"" "$R1/etc/default/grub.d/sputnik.cfg"'
+check "gfxmode from variant" 'grep -q "GRUB_GFXMODE=\"1920x1080x32,1920x1080,auto\"" "$R1/etc/default/grub.d/sputnik.cfg"'
 check "theme checksums shipped" '(cd "$R1/boot/grub/themes/sputnik" && sha256sum --quiet -c SHA256SUMS)'
 check "license shipped" '[ -f "$R1/boot/grub/themes/sputnik/MOL1.0.txt" ]'
 check "/etc/default/grub untouched" '[ "$(cat "$R1/etc/default/grub")" = "$(printf "GRUB_DEFAULT=0\nGRUB_TIMEOUT=5")" ]'
@@ -56,7 +56,7 @@ run install --root "$R1"
 check "reinstall keeps variant" 'grep -q "^# sputnik-variant: 2160p$" "$R1/etc/default/grub.d/sputnik.cfg"'
 check "reinstall keeps language" 'grep -q "^# sputnik-lang: de$" "$R1/etc/default/grub.d/sputnik.cfg"'
 check "reinstall keeps style" 'grep -q "^# sputnik-style: contrast$" "$R1/etc/default/grub.d/sputnik.cfg"'
-check "reinstall keeps gfxmode" 'grep -q "GRUB_GFXMODE=\"1920x1080,auto\"" "$R1/etc/default/grub.d/sputnik.cfg"'
+check "reinstall keeps gfxmode" 'grep -q "GRUB_GFXMODE=\"1920x1080x32,1920x1080,auto\"" "$R1/etc/default/grub.d/sputnik.cfg"'
 run install --root "$R1" --style default
 check "style switched back" '[ -f "$R1/boot/grub/themes/sputnik/background.png" ]'
 
@@ -65,7 +65,7 @@ R2=$TMP/r2
 fake_root "$R2" en_US.UTF-8
 run install --root "$R2" --gfxmode 2560x1600 --variant 1440p
 check "locale en detected" 'grep -q "theme-en.txt" "$R2/etc/default/grub.d/sputnik.cfg"'
-check "explicit gfxmode" 'grep -q "GRUB_GFXMODE=\"2560x1600,auto\"" "$R2/etc/default/grub.d/sputnik.cfg"'
+check "explicit gfxmode" 'grep -q "GRUB_GFXMODE=\"2560x1600x32,2560x1600,auto\"" "$R2/etc/default/grub.d/sputnik.cfg"'
 
 # 4. Bad input is refused before anything changes.
 R3=$TMP/r3
