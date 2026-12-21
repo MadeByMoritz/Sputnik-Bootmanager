@@ -12,5 +12,9 @@ After=getty@tty1.service getty@tty7.service orbit-greeterd.service display-manag
 Before=systemd-%i.service
 
 [Service]
+# Not the per-template slice system-sputnik\x2dsplash\x2dshutdown.slice:
+# like every slice it conflicts with shutdown.target, and systemd would drop
+# this unit from the shutdown transaction without a word.
+Slice=system.slice
 Type=simple
 ExecStart=/usr/sbin/sputnik-splash --shutdown %i

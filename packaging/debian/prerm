@@ -5,7 +5,7 @@ set -e
 case "$1" in
 remove|deconfigure)
 	/usr/sbin/sputnik-grub-theme uninstall --quiet || \
-		echo "pinkstaros-grub-theme: could not remove the theme cleanly; run update-grub" >&2
+		echo "sputnik-grub: could not remove the theme cleanly; run update-grub" >&2
 	;;
 esac
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: LicenseRef-MOL-1.0
-# The initramfs scripts of pinkstaros-splash against a fake initramfs:
+# The initramfs scripts of sputnik-splash against a fake initramfs:
 # the splash must never start before an encrypted root is unlocked, a
 # pending Sanctuary restore ends it, and the switch to the real root hands
 # over or quits.

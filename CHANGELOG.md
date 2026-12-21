@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.1 – 2026-12-21
+
+- Neue Paketnamen: `sputnik-grub` (vorher `pinkstaros-grub-theme`) und
+  `sputnik-splash` (vorher `pinkstaros-splash`). Die neuen Pakete ersetzen
+  die alten beim Update (`Replaces`/`Breaks`/`Provides`); die Theme-Auswahl
+  (Größe, Sprache, Stil) wird dabei neu erkannt.
+- Splash beim Herunterfahren und Neustarten erscheint jetzt wirklich: Die
+  Unit `sputnik-splash-shutdown@.service` läuft in `system.slice`. Der
+  automatische Slice der Template-Unit kollidiert mit `shutdown.target`, und
+  systemd hat den Start deshalb stillschweigend verworfen.
+- Der Installer trug `sputnik-version: 1.0.0` in `sputnik.cfg` ein; jetzt
+  stimmt die Nummer wieder, und die Paket-Builds brechen bei Abweichung ab.
+- `sputnik-splash` schreibt ins Journal, warum es von selbst endet (Esc,
+  Zeitlimit, Passwortabfrage, anstehende Wiederherstellung, Konsolenwechsel).
+- CI: `dpkg-deb --info` einzeln pro Paket; der Theme-Test in der CI lief
+  bereits durch (19/19).
+
 ## 1.1.0 – 2026-12-21
 
 Bootsplash und Sanctuary im Startmenü.

@@ -6,7 +6,7 @@
 
 set -eu
 cd "$(dirname "$0")/.."
-deb=$(find dist/packages -name "pinkstaros-grub-theme_*_all.deb" 2>/dev/null | head -n 1)
+deb=$(find dist/packages -name "sputnik-grub_*_all.deb" 2>/dev/null | head -n 1)
 [ -n "$deb" ] || { echo "package_test: run packaging/build-deb.sh first" >&2; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
@@ -27,8 +27,9 @@ expect "packaged installer installs" '[ -f "$T/boot/grub/themes/sputnik/theme-de
 "$T/usr/sbin/sputnik-grub-theme" uninstall --root "$T" --no-update -q
 expect "packaged installer removes" '[ ! -e "$T/boot/grub/themes/sputnik" ] && [ ! -e "$T/etc/default/grub.d/sputnik.cfg" ]'
 
-# pinkstaros-splash
-sdeb=$(find dist/packages -name "pinkstaros-splash_*_amd64.deb" 2>/dev/null | head -n 1)
+expect "theme replaces the old package name" 'dpkg-deb -f "$deb" Replaces | grep -q "pinkstaros-grub-theme (<< 1.1.1~)" && dpkg-deb -f "$deb" Breaks | grep -q pinkstaros-grub-theme'
+# sputnik-splash
+sdeb=$(find dist/packages -name "sputnik-splash_*_amd64.deb" 2>/dev/null | head -n 1)
 if [ -n "$sdeb" ]; then
 	S=$(mktemp -d)
 	dpkg-deb -x "$sdeb" "$S"
@@ -37,11 +38,13 @@ if [ -n "$sdeb" ]; then
 	expect "splash renders" '"$S/usr/sbin/sputnik-splash" --render "$S/p.png" --size 640x360 --time 1 && [ -s "$S/p.png" ]'
 	expect "splash initramfs scripts" 'for f in hooks/sputnik-splash scripts/init-top/sputnik-splash scripts/local-bottom/sputnik-splash scripts/init-bottom/sputnik-splash; do [ -x "$S/usr/share/initramfs-tools/$f" ] || exit 1; done'
 	expect "splash units enabled statically" '[ -L "$S/usr/lib/systemd/system/sysinit.target.wants/sputnik-splash.service" ] && [ -L "$S/usr/lib/systemd/system/multi-user.target.wants/sputnik-splash-quit.service" ] && [ -L "$S/usr/lib/systemd/system/poweroff.target.wants/sputnik-splash-shutdown@poweroff.service" ]'
+	expect "shutdown splash outside the template slice" 'grep -qx "Slice=system.slice" "$S/usr/lib/systemd/system/sputnik-splash-shutdown@.service"'
+	expect "splash replaces the old package name" 'dpkg-deb -f "$sdeb" Replaces | grep -q "pinkstaros-splash (<< 1.1.1~)" && dpkg-deb -f "$sdeb" Breaks | grep -q pinkstaros-splash'
 	expect "splash GRUB snippet adds splash once" '(GRUB_CMDLINE_LINUX_DEFAULT="quiet"; . "$S/etc/default/grub.d/sputnik-splash.cfg"; . "$S/etc/default/grub.d/sputnik-splash.cfg"; [ "$GRUB_CMDLINE_LINUX_DEFAULT" = "quiet splash" ])'
 	expect "splash maintainer scripts parse" 'for s in postinst postrm; do dpkg-deb --ctrl-tarfile "$sdeb" | tar -xO "./$s" | sh -n || exit 1; done'
 	expect "splash GRUB snippet is a conffile" 'dpkg-deb --ctrl-tarfile "$sdeb" | tar -xO ./conffiles | grep -qx /etc/default/grub.d/sputnik-splash.cfg'
 	rm -rf "$S"
 else
-	echo "skip pinkstaros-splash (packaging/build-splash-deb.sh not run)"
+	echo "skip sputnik-splash (packaging/build-splash-deb.sh not run)"
 fi
 exit "$fail"

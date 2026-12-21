@@ -44,10 +44,10 @@ Der gemeinsame Implementierungsweg lautet: ein bestehendes Orbit-Widget oder ein
 
 ## Repository-Status
 
-**Geprüfter Tatsachenstand (Sputnik 1.1.0, 2026-12-21):**
+**Geprüfter Tatsachenstand (Sputnik 1.1.1, 2026-12-21):**
 
 - **GRUB (Schwerpunkt 1):** verifiziert. GRUB-Theme mit Menü, Untermenü für ältere Kernel und den Wiederherstellungsmodus, Konsole, Editor, Fallback auf das Textmenü. Belegt durch `tests/qemu_test.py` (GRUB 2.14 unter QEMU, BIOS und UEFI), `tools/check.py`, `tests/installer_test.sh` und `tests/vm_test.py`. Den Recovery-Eintrag „Sanctuary Recovery“ legt Sanctuary ab 1.3 an. Sputnik liefert das Icon dafür.
-- **Boot splash (Schwerpunkt 2):** implementiert in `splash/` (Rust, DRM/KMS mit Framebuffer-Fallback) und im Paket `pinkstaros-splash`. Verifiziert durch Unit-Tests, `tests/initramfs_test.sh` und `tests/vm_test.py` (Debian 13 unter QEMU/UEFI mit bochs-drm). Der Splash beim Herunterfahren und Neustarten ist implementiert, im VM-Test aber noch nicht nachgewiesen.
+- **Boot splash (Schwerpunkt 2):** implementiert in `splash/` (Rust, DRM/KMS mit Framebuffer-Fallback) und im Paket `sputnik-splash`. Verifiziert durch Unit-Tests, `tests/initramfs_test.sh` und `tests/vm_test.py` (Debian 13 unter QEMU/UEFI mit bochs-drm). Der Splash beim Neustarten ist in derselben VM nachgewiesen, der beim Ausschalten nutzt dieselbe Unit und ist nicht eigens getestet.
 - **LUKS (Schwerpunkt 3):** implementiert. Bei verschlüsseltem Root startet der Splash erst nach dem Entsperren, Passwortabfragen von systemd beenden ihn. Verifiziert ist die Startlogik (`tests/initramfs_test.sh`) und die Erkennung der Abfragen (Unit-Test). Ein Boot mit echtem LUKS-Root ist **offen**.
 - **Secure Boot:** Das Theme enthält keinen Code, der Splash läuft im signierten Debian-Kernel als normales Programm. Ein Test mit aktivem Secure Boot ist **offen**.
 - **Echte Hardware** (Intel, AMD, NVIDIA, HiDPI-Panels, mehrere Bildschirme): **offen**.
@@ -5235,11 +5235,11 @@ abgegrenzte GRUB-/initramfs-Abhängigkeiten besitzen.
 
 Eine mögliche Paketbeziehung lautet:
 
-- `pinkstaros-grub-theme` installiert Assets unter `/boot/grub/themes/sputnik`.
-- `pinkstaros-splash` installiert das Rust-Binary und den Initramfs-Hook.
+- `sputnik-grub` installiert Assets unter `/boot/grub/themes/sputnik`.
+- `sputnik-splash` installiert das Rust-Binary und den Initramfs-Hook.
 - `orbit-theme-*` und `orbit-fonts` werden erst in der normalen Sitzung genutzt.
-- Keine Cross-Dependency von `orbit-fonts` zu `pinkstaros-splash`.
-- Keine Cross-Dependency von `pinkstaros-splash` zu `orbit-kit`.
+- Keine Cross-Dependency von `orbit-fonts` zu `sputnik-splash`.
+- Keine Cross-Dependency von `sputnik-splash` zu `orbit-kit`.
 
 Ein lateres Metapaket kann beide Pakete empfehlen. Ein Recommends-
 Feld darf keinen Text- oder LUKS-Fallback entfernen. Die sichere

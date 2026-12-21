@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: LicenseRef-MOL-1.0
 #
-# Build pinkstaros-grub-theme_<version>_all.deb from a finished theme build.
+# Build sputnik-grub_<version>_all.deb from a finished theme build.
 #
 #   tools/build.py && packaging/build-deb.sh [OUTDIR]
 #
@@ -11,6 +11,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 version=$(cat VERSION)
+# The installer writes its own version into sputnik.cfg: it must match.
+grep -qx "VERSION=$version" sputnik-grub-theme || { echo "${0##*/}: sputnik-grub-theme says $(grep -m1 '^VERSION=' sputnik-grub-theme), VERSION says $version" >&2; exit 1; }
 data=dist/sputnik
 [ -f "$data/SHA256SUMS" ] || { echo "build-deb: run tools/build.py first" >&2; exit 1; }
 python3 tools/check.py >/dev/null || { echo "build-deb: tools/check.py failed" >&2; exit 1; }
@@ -20,7 +22,7 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 chmod 755 "$root"
 
-pkg=pinkstaros-grub-theme
+pkg=sputnik-grub
 doc=$root/usr/share/doc/$pkg
 install -d "$root/usr/share/sputnik-bootmanager" "$doc" "$root/DEBIAN"
 cp -R "$data/." "$root/usr/share/sputnik-bootmanager/"
@@ -59,7 +61,9 @@ Priority: optional
 Installed-Size: $size
 Depends: grub-common (>= 2.06), coreutils
 Recommends: grub-efi-amd64 | grub-pc | grub-efi-arm64 | grub-efi-ia32
-Provides: sputnik-bootmanager
+Provides: sputnik-bootmanager, pinkstaros-grub-theme (= $version)
+Replaces: pinkstaros-grub-theme (<< 1.1.1~)
+Breaks: pinkstaros-grub-theme (<< 1.1.1~)
 Homepage: https://github.com/MadeByMoritz/Sputnik-Bootmanager
 Description: Sputnik, the PinkStarOS boot theme for GRUB
  The PinkStarOS star on its orbit, a graphite plastic menu with pink

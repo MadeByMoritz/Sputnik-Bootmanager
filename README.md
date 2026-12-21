@@ -96,7 +96,7 @@ neu gestartet …“. Kein Ladebalken, keine erfundenen Fortschrittsangaben.
   `sputnik.lang=de|en` und `sputnik.style=default|contrast` umstellbar.
 
 ```bash
-sudo apt install ./pinkstaros-splash_1.1.0_amd64.deb
+sudo apt install ./sputnik-splash_1.1.1_amd64.deb
 ```
 
 Das Paket baut das initramfs neu und ruft `update-grub` auf. `apt remove`
@@ -120,11 +120,11 @@ Format, `SPUTNIK_DISPLAY=fbdev` nimmt das Framebuffer-Gerät statt KMS.
 
 ### Paket (empfohlen)
 
-Das Paket `pinkstaros-grub-theme` von der
+Das Paket `sputnik-grub` von der
 [Release-Seite](../../releases/latest) installieren:
 
 ```bash
-sudo apt install ./pinkstaros-grub-theme_1.1.0_all.deb
+sudo apt install ./sputnik-grub_1.1.1_all.deb
 ```
 
 Es aktiviert das Theme sofort für den angeschlossenen Bildschirm und die
@@ -133,11 +133,11 @@ Einstellungen erhalten. `apt remove` nimmt das Theme wieder heraus.
 
 ### Ohne Paket
 
-Das Archiv `sputnik-bootmanager-1.1.0.tar.gz` von der Release-Seite enthält
+Das Archiv `sputnik-bootmanager-1.1.1.tar.gz` von der Release-Seite enthält
 das GRUB-Theme fertig gebaut:
 
 ```bash
-tar xf sputnik-bootmanager-1.1.0.tar.gz && cd sputnik-bootmanager-1.1.0 && sudo ./sputnik-grub-theme install
+tar xf sputnik-bootmanager-1.1.1.tar.gz && cd sputnik-bootmanager-1.1.1 && sudo ./sputnik-grub-theme install
 ```
 
 Aus einem Git-Checkout vorher einmal `python3 tools/build.py` ausführen
@@ -180,7 +180,7 @@ sputnik-grub-theme install --root /pfad/zum/chroot --no-update --variant 1080p -
 | `/etc/default/grub.d/sputnik.cfg` | setzt `GRUB_THEME`, `GRUB_GFXMODE` und `GRUB_TERMINAL_OUTPUT=gfxterm` |
 | `/usr/share/sputnik-bootmanager/` | alle Varianten (nur beim Paket) |
 | `/usr/sbin/sputnik-grub-theme` | der Installer (nur beim Paket) |
-| `/usr/sbin/sputnik-splash` | der Bootsplash (Paket `pinkstaros-splash`) |
+| `/usr/sbin/sputnik-splash` | der Bootsplash (Paket `sputnik-splash`) |
 | `/usr/share/initramfs-tools/{hooks,scripts}/…/sputnik-splash` | Splash im initramfs |
 | `/usr/lib/systemd/system/sputnik-splash*.service` | Splash beim Start und Herunterfahren, Ende vor dem Login |
 | `/etc/default/grub.d/sputnik-splash.cfg` | setzt `splash` für die normalen Einträge |
@@ -307,7 +307,9 @@ nächsten geprüften Sputnik-Release.
 | UEFI | **verifiziert** (QEMU mit OVMF, ohne Secure Boot) |
 | Bootsplash: 3D-Stern, Sputnik, DE/EN, Kontrast, Vorschau | **verifiziert** (Unit-Tests, `--render`) |
 | Bootsplash im echten Debian 13: initramfs, Übergabe, Login, Esc | **verifiziert** (`tests/vm_test.py`, QEMU/UEFI, bochs-drm) |
-| Splash beim Herunterfahren und Neustarten | implementiert, im VM-Test noch **offen** |
+| Splash beim Neustarten | **verifiziert** (Debian 13 unter QEMU/UEFI) |
+| Splash beim Ausschalten | implementiert, gleiche Unit wie beim Neustarten; eigener Test **offen** |
+| Update von 1.1.0 (`pinkstaros-*`) auf `sputnik-grub`/`sputnik-splash` | **verifiziert** (Debian 13 unter QEMU) |
 | Splash-Start nie vor dem Entsperren einer LUKS-Platte | **verifiziert** (`tests/initramfs_test.sh`); Boot mit echtem LUKS-Root **offen** |
 | Icon für „Sanctuary Recovery“, Eintrag startet die Recovery | **verifiziert** (QEMU; `tests/vm_test.py` mit Sanctuary 1.3) |
 | Echte Hardware, NVIDIA/Intel/AMD, Secure Boot | implementiert, Abnahme auf echter Hardware **offen** |

@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: LicenseRef-MOL-1.0
 #
-# Build pinkstaros-splash_<version>_amd64.deb: the static splash binary,
+# Build sputnik-splash_<version>_amd64.deb: the static splash binary,
 # its initramfs-tools hook and scripts, systemd units and the GRUB snippet
 # that adds `splash` to the kernel command line.
 #
@@ -24,7 +24,7 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 chmod 755 "$root"
 
-pkg=pinkstaros-splash
+pkg=sputnik-splash
 sd=$root/usr/lib/systemd/system
 it=$root/usr/share/initramfs-tools
 doc=$root/usr/share/doc/$pkg
@@ -63,7 +63,7 @@ Source: https://github.com/MadeByMoritz/Sputnik-Bootmanager
 Files: *
 Copyright: 2026 Moritz Eckhard Nickel
 License: MOL-1.0
- The Moritz Open License 1.0 is shipped with pinkstaros-grub-theme in
+ The Moritz Open License 1.0 is shipped with sputnik-grub in
  /usr/share/sputnik-bootmanager/MOL1.0.txt and at
  https://github.com/MadeByMoritz/Sputnik-Bootmanager/blob/main/LICENSE.
 
@@ -87,7 +87,10 @@ Section: admin
 Priority: optional
 Installed-Size: $size
 Depends: initramfs-tools, systemd
-Recommends: pinkstaros-grub-theme (= $version)
+Recommends: sputnik-grub (= $version)
+Provides: pinkstaros-splash (= $version)
+Replaces: pinkstaros-splash (<< 1.1.1~)
+Breaks: pinkstaros-splash (<< 1.1.1~)
 Homepage: https://github.com/MadeByMoritz/Sputnik-Bootmanager
 Description: Sputnik boot splash for PinkStarOS
  A slowly turning 3D PinkStarOS star with Sputnik on its orbit, shown

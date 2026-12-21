@@ -48,8 +48,8 @@ jobs:
           packaging/build-splash-deb.sh
           packaging/build-tarball.sh
           sh tests/package_test.sh
-          dpkg-deb --info dist/packages/*.deb
-          dpkg-deb --contents dist/packages/*.deb | head -n 40
+          for d in dist/packages/*.deb; do dpkg-deb --info "$d"; done
+          for d in dist/packages/*.deb; do dpkg-deb --contents "$d" | sed -n 1,40p; done
       - name: Splash previews
         run: |
           mkdir -p dist/splash

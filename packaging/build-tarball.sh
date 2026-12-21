@@ -7,6 +7,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 version=$(cat VERSION)
+# The installer writes its own version into sputnik.cfg: it must match.
+grep -qx "VERSION=$version" sputnik-grub-theme || { echo "${0##*/}: sputnik-grub-theme says $(grep -m1 '^VERSION=' sputnik-grub-theme), VERSION says $version" >&2; exit 1; }
 [ -f dist/sputnik/SHA256SUMS ] || { echo "build-tarball: run tools/build.py first" >&2; exit 1; }
 out=${1:-dist/packages}
 mkdir -p "$out"

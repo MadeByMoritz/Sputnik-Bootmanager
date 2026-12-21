@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-MOL-1.0
 """End-to-end test in a real Debian 13 under QEMU (UEFI).
 
-Installs pinkstaros-grub-theme and pinkstaros-splash (and, if given,
+Installs sputnik-grub and sputnik-splash (and, if given,
 Sanctuary) into the official Debian cloud image, reboots, and checks by
 screenshot and on the system itself:
 
@@ -153,7 +153,7 @@ def main() -> int:
         return 77
     version = open(os.path.join(ROOT, "VERSION")).read().strip()
     pkgs = os.path.join(ROOT, "dist", "packages")
-    debs = [os.path.join(pkgs, f"pinkstaros-grub-theme_{version}_all.deb"), os.path.join(pkgs, f"pinkstaros-splash_{version}_amd64.deb")]
+    debs = [os.path.join(pkgs, f"sputnik-grub_{version}_all.deb"), os.path.join(pkgs, f"sputnik-splash_{version}_amd64.deb")]
     sanctuary = os.environ.get("SANCTUARY_DEB")
     if sanctuary:
         debs.append(sanctuary)
@@ -180,7 +180,7 @@ def main() -> int:
         extra = " busybox cpio kmod xz-utils binutils" if sanctuary else ""
         run("apt-get update -qq >/dev/null 2>&1", 900)
         rc, out = run(f"DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /mnt/t/*.deb{extra} 2>&1 | tail -n 25", 3600)
-        check("packages install", rc == 0 and "pinkstaros-splash" in run("dpkg -l pinkstaros-splash | tail -n 1")[1], out)
+        check("packages install", rc == 0 and "sputnik-splash" in run("dpkg -l sputnik-splash | tail -n 1")[1], out)
         rc, out = run("lsinitramfs /boot/initrd.img-$(uname -r) | grep -E 'sputnik' | sort")
         check("splash in the initramfs", "bin/sputnik-splash" in out and "scripts/init-top/sputnik-splash" in out and "etc/sputnik/splash.conf" in out, out)
         rc, out = run("grep -c 'splash' /boot/grub/grub.cfg; grep -m1 -o 'linux.*vmlinuz.*' /boot/grub/grub.cfg")
