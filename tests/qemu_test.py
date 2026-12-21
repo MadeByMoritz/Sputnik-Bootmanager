@@ -4,15 +4,16 @@
 
     python3 tests/qemu_test.py [--dist dist] [--out screenshots] [--case NAME]
 
-Each case builds a BIOS rescue ISO with ``grub-mkrescue`` that carries the
-theme under /boot/grub/themes/sputnik and a menu shaped like the one
-Debian's grub-mkconfig writes for PinkStarOS, boots it with SeaBIOS and the
-QEMU standard VGA, and saves a PNG of the screen. The screenshot is then
+Each case builds a rescue ISO with ``grub-mkrescue`` (BIOS or x86_64 UEFI)
+that carries the theme under /boot/grub/themes/sputnik and a menu shaped like
+the one Debian's grub-mkconfig writes for PinkStarOS, boots it with SeaBIOS
+or OVMF and the QEMU standard VGA, and saves a PNG of the screen. The screenshot is then
 checked: the themed cases must show the pink accent (or, in the contrast
 style, none at all), the fallback case must show GRUB's plain text menu.
 
-Needs grub-mkrescue (grub-common, grub-pc-bin), xorriso, mtools and
-qemu-system-x86. KVM is used when /dev/kvm is accessible.
+Needs grub-mkrescue (grub-common, grub-pc-bin, grub-efi-amd64-bin), xorriso,
+mtools, qemu-system-x86 and, for the UEFI cases, OVMF (package ovmf; other
+locations via SPUTNIK_OVMF_CODE and SPUTNIK_OVMF_VARS). KVM is used when /dev/kvm is accessible.
 """
 
 from __future__ import annotations
@@ -45,6 +46,8 @@ class Case:
     expect: str = "themed"  # themed | contrast | text
     theme_ok: bool = True
     wait: float = 0.0
+    firmware: str = "bios"  # bios | uefi
+    umlauts: bool = False  # add an entry with every German special letter
 
 
 CASES = (
@@ -60,8 +63,13 @@ CASES = (
     Case("1080p-de-submenu", "1080p", "1920x1080", keys=("down", "ret")),
     Case("1080p-de-scroll", "1080p", "1920x1080", keys=("end",)),
     Case("1080p-de-console", "1080p", "1920x1080", keys=("c",), expect="any"),
+    Case("1080p-de-umlauts", "1080p", "1920x1080", umlauts=True),
     Case("1080p-de-editor", "1080p", "1920x1080", keys=("e",), expect="any"),
     Case("fallback-missing-theme", "1080p", "1920x1080", expect="text", theme_ok=False),
+    Case("uefi-1080p-de", "1080p", "1920x1080", firmware="uefi"),
+    Case("uefi-720p-en", "720p", "1280x720", lang="en", firmware="uefi"),
+    Case("uefi-1080p-de-contrast", "1080p", "1920x1080", style="contrast", expect="contrast", firmware="uefi"),
+    Case("uefi-fallback-missing-theme", "1080p", "1920x1080", expect="text", theme_ok=False, firmware="uefi"),
 )
 
 ENTRIES_DE = """\
@@ -77,10 +85,8 @@ submenu 'Erweiterte Optionen für PinkStarOS GNU/Linux' {
 menuentry 'Windows Boot Manager (auf /dev/nvme0n1p1)' --class windows --class os { true }
 menuentry 'Speichertest (memtest86+x64.efi)' --class memtest86 --class gnu --class tool { true }
 menuentry 'UEFI-Firmware-Einstellungen' --class efi { true }
-menuentry 'Größe, Übergänge, Ärger: äöüß ÄÖÜ' --class os { true }
 menuentry 'Neustart' --class restart { reboot }
 menuentry 'Ausschalten' --class shutdown { halt }
-menuentry 'Sanctuary Recovery' --class recovery --class os { true }
 """
 
 ENTRIES_EN = """\
@@ -140,15 +146,22 @@ def make_iso(case: Case, dist: str, work: str) -> str:
             "export theme",
         ]
     cfg += ["", ENTRIES_EN if case.lang == "en" else ENTRIES_DE]
+    if case.umlauts:
+        cfg += ["menuentry 'Größe, Übergänge, Ärger: äöüß ÄÖÜ' --class os { true }"]
     with open(os.path.join(iso_root, "boot", "grub", "grub.cfg"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(cfg))
     iso = os.path.join(work, "test.iso")
     cmd = [find("grub-mkrescue"), "-o", iso]
     libdir = os.environ.get("GRUB_LIBDIR")
-    if libdir:
-        cmd += ["-d", os.path.join(libdir, "i386-pc")]
+    cmd += ["-d", os.path.join(libdir or "/usr/lib/grub", "x86_64-efi" if case.firmware == "uefi" else "i386-pc")]
     cmd += [iso_root]
-    subprocess.run(cmd, check=True, capture_output=True, timeout=300)
+    env = dict(os.environ)
+    if libdir and "pkgdatadir" not in env:
+        # The EFI image embeds unicode.pf2 from GRUB's data directory.
+        env["pkgdatadir"] = os.path.join(libdir, "..", "..", "share", "grub")
+    res = subprocess.run(cmd, capture_output=True, timeout=300, env=env)
+    if res.returncode != 0:
+        raise SystemExit(f"qemu_test: grub-mkrescue failed: {res.stderr.decode(errors='replace').strip()[-500:]}")
     return iso
 
 
@@ -229,6 +242,22 @@ def similar(a: tuple[int, int, bytes], b: tuple[int, int, bytes]) -> bool:
     return diff <= n * 0.005
 
 
+def ovmf() -> tuple[str, str]:
+    """OVMF firmware code and variable store (without Secure Boot keys)."""
+    roots = [os.environ.get("SPUTNIK_OVMF_DIR", "")] + [os.path.join(d, "..", "OVMF") for d in os.environ.get("QEMU_DATADIRS", "").split(":") if d] + ["/usr/share/OVMF"]
+    code = os.environ.get("SPUTNIK_OVMF_CODE")
+    vars_ = os.environ.get("SPUTNIK_OVMF_VARS")
+    for r in roots:
+        if not r:
+            continue
+        for c, v in (("OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd"), ("OVMF_CODE.fd", "OVMF_VARS.fd")):
+            if not code and os.path.isfile(os.path.join(r, c)) and os.path.isfile(os.path.join(r, v)):
+                code, vars_ = os.path.join(r, c), os.path.join(r, v)
+    if not code or not vars_:
+        raise SystemExit("qemu_test: OVMF not found (install ovmf or set SPUTNIK_OVMF_CODE/SPUTNIK_OVMF_VARS)")
+    return code, vars_
+
+
 def run_case(case: Case, dist: str, out_dir: str, qemu: str) -> tuple[bool, str]:
     with tempfile.TemporaryDirectory(prefix="sputnik-qemu-") as work:
         iso = make_iso(case, dist, work)
@@ -243,6 +272,15 @@ def run_case(case: Case, dist: str, out_dir: str, qemu: str) -> tuple[bool, str]
         for d in os.environ.get("QEMU_DATADIRS", "").split(":"):
             if d:
                 args += ["-L", d]
+        if case.firmware == "uefi":
+            code, vars_ = ovmf()
+            vars_copy = os.path.join(work, "OVMF_VARS.fd")
+            shutil.copyfile(vars_, vars_copy)
+            args += [
+                "-machine", "q35",
+                "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
+                "-drive", f"if=pflash,format=raw,file={vars_copy}",
+            ]
         if os.access("/dev/kvm", os.R_OK | os.W_OK):
             args += ["-enable-kvm"]
         proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

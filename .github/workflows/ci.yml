@@ -17,7 +17,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends grub-common grub-pc-bin xorriso mtools qemu-system-x86 shellcheck
+          sudo apt-get install -y --no-install-recommends grub-common grub-pc-bin grub-efi-amd64-bin ovmf xorriso mtools qemu-system-x86 shellcheck
       - name: Build theme
         run: python3 tools/build.py
       - name: Check theme

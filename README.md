@@ -171,8 +171,9 @@ packaging/build-deb.sh && packaging/build-tarball.sh
 - `tests/installer_test.sh` installiert, wechselt, verweigert falsche Eingaben
   und beschädigte Dateien und deinstalliert, alles in Wegwerf-Systembäumen.
 - `tests/qemu_test.py` bootet jede Größe, beide Sprachen, den Kontrast-Stil,
-  Untermenü, Scrollen, Konsole, Editor und den Fallback ohne Theme in echtem
-  GRUB unter QEMU und prüft die Screenshots. Braucht `grub-pc-bin`, `xorriso`,
+  Untermenü, Scrollen, Konsole, Editor, Umlaute und den Fallback ohne Theme in
+  echtem GRUB unter QEMU, mit BIOS (SeaBIOS) und UEFI (OVMF), und prüft die
+  Screenshots. Braucht `grub-pc-bin`, `grub-efi-amd64-bin`, `ovmf`, `xorriso`,
   `mtools` und `qemu-system-x86`.
 
 ## Herkunft und Orbit
@@ -196,13 +197,14 @@ nächsten geprüften Sputnik-Release.
 
 | Bereich | Stand |
 |---|---|
-| GRUB-Theme mit Menü, Untermenü (ältere Kernel, Wiederherstellungsmodus), Konsole, Editor | **verifiziert** (QEMU, GRUB 2.14, BIOS) |
+| GRUB-Theme mit Menü, Untermenü (ältere Kernel, Wiederherstellungsmodus), Konsole, Editor | **verifiziert** (QEMU, GRUB 2.14, BIOS und UEFI) |
 | Größen 720p bis 2160p, 16:9, 16:10, 5:4 | **verifiziert** (QEMU) |
 | Deutsch und Englisch, Umlaute und ß | **verifiziert** (QEMU, `tools/check.py`) |
 | Kontrast-Stil | **verifiziert** (QEMU, kein Pink im Bild) |
 | Fallback auf das GRUB-Textmenü | **verifiziert** (QEMU) |
 | Installer, Debian-Paket, Rollback | **verifiziert** (`tests/installer_test.sh`) |
-| UEFI, echte Hardware, NVIDIA/Intel/AMD | implementiert, Abnahme auf echter Hardware **offen** |
+| UEFI | **verifiziert** (QEMU mit OVMF, ohne Secure Boot) |
+| Echte Hardware, NVIDIA/Intel/AMD, Secure Boot | implementiert, Abnahme auf echter Hardware **offen** |
 | Rust-Bootsplash, LUKS-Prompt, Secure-Boot-Signaturmodell | **geplant**, siehe [Spezifikation](docs/specification.md) |
 
 Die vollständige Spezifikation liegt in

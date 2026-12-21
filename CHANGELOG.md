@@ -1,5 +1,12 @@
 # Changelog
 
+## Unveröffentlicht
+
+- QEMU-Tests booten zusätzlich mit UEFI (OVMF); CI installiert dafür
+  `grub-efi-amd64-bin` und `ovmf`.
+- Testmenü ohne den erfundenen Eintrag „Sanctuary Recovery“ (Sanctuary
+  startet von einem eigenen Medium); Umlaut-Eintrag als eigener Testfall.
+
 ## 1.0.0 – 2026-12-21
 
 Erste Version: das GRUB-Theme von PinkStarOS.
