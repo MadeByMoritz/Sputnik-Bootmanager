@@ -211,6 +211,7 @@ LANG_RULE='for sputnik_f in "$sputnik_root/etc/default/locale" "$sputnik_root/et
 done'
 
 detect_lang() {
+	# shellcheck disable=SC2034  # read by $LANG_RULE
 	sputnik_root=$ROOT
 	sputnik_lang=en
 	eval "$LANG_RULE"

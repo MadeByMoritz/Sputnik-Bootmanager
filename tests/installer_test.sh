@@ -72,7 +72,7 @@ check "explicit gfxmode" 'grep -q "GRUB_GFXMODE=\"2560x1600x32,2560x1600,auto\""
 # 3b. The config picks the theme at update-grub time, as grub-mkconfig
 # sources it (set -e, POSIX sh): system language, English by default.
 theme_for() { # $1 = root, $2 = contents of /etc/default/locale
-	printf "$2" >"$1/etc/default/locale"
+	printf '%b' "$2" >"$1/etc/default/locale"
 	sed -e "s|\"\$sputnik_root/etc|\"$1/etc|g" -e "s|/boot/grub|$1/boot/grub|g" "$1/etc/default/grub.d/sputnik.cfg" >"$TMP/lang.sh"
 	sh -ec '. "$1"; printf "%s\n" "${GRUB_THEME##*/}"; [ -z "${sputnik_lang+x}" ]' sh "$TMP/lang.sh"
 }
