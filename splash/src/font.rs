@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Minimal TrueType renderer for the embedded Moritz fonts: cmap (formats 4
 //! and 12), hmtx, glyf with composite glyphs, quadratic outlines and an
 //! exact-area coverage rasterizer. No hinting, no kerning: the splash only

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 // Colours come from tokens/colors.toml (Orbit), the version from VERSION:
 // one source for the GRUB theme and the splash.
 use std::{env, fs, path::Path};

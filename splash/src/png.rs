@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Uncompressed PNG output for `--render` (previews, tests, docs).
 
 use std::io::{self, Write};

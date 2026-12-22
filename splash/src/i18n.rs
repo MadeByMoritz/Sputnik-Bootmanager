@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! The few texts of the splash, German and English.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

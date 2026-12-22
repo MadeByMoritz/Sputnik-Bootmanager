@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! The splash picture: background and text are drawn once per screen; each
 //! frame only the area around the star is rendered again. The star is a
 //! faceted, bevelled 3D five-pointed star (software rasterized with 2x2

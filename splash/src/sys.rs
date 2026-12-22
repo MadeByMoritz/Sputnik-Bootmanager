@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Thin wrappers around the few C library calls std does not offer
 //! (ioctl, mmap, poll, fork, signals). Everything else uses std.
 

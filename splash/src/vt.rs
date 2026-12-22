@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Virtual terminal: the splash draws on its own VT in graphics mode, so
 //! kernel and boot messages keep their text console. Whoever switches the
 //! VT away (initramfs panic does `chvt 1`, the greeter activates VT 7)

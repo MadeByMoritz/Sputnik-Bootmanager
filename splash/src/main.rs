@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! sputnik-splash: the PinkStarOS boot and shutdown splash.
 //!
 //! Runs only when the kernel command line has `splash` (and neither

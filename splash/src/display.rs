@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Screens: DRM/KMS dumb buffers on every connected output, with the
 //! framebuffer device (/dev/fb0) as fallback. Pixels are handed over as
 //! 0x00RRGGBB words; each output gets its own scene at native resolution.
