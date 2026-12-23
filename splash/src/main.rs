@@ -637,7 +637,7 @@ fn preview(paths: &Paths, mode: Mode, cfg: Config, secs: f64) -> u8 {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = arguments().skip(1).collect();
     let mut action: Option<&str> = None;
     let mut mode = Mode::Boot;
     let (mut daemon, mut initramfs) = (false, false);
@@ -796,6 +796,13 @@ fn main() -> ExitCode {
         ),
     };
     ExitCode::from(code)
+}
+
+/// The command line like `std::env::args`. That one ends the program with a
+/// panic when an argument is not UTF-8; here such an argument arrives in a
+/// readable form and is answered like any other unknown argument.
+fn arguments() -> impl ExactSizeIterator<Item = String> {
+    std::env::args_os().map(|argument| argument.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
